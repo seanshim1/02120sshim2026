@@ -1,0 +1,120 @@
+# Plan
+
+The question and the working rules are in CLAUDE.md. This file covers what to build, in what order, when it's due, and where the data comes from.
+Today's date when this was written: Thu Oct 29, 2026.
+
+## Where the prototype stands (Oct 29)
+
+**Works**
+- 2-D ball flight with gravity, drag and backspin lift. Coefficients come from US Patent 6,729,976, looked up by spin ratio only.
+- Check 1 passes: with no air, the result matches the formula (434.1 yd).
+- Trackman tour carries: Driver +0.4 yd; most clubs are within ±4 yd. The 3-wood, 9-iron and PW run 7–9 yd long.
+- `main.py`: one 150-yd approach to a round green with water on the right. Monte Carlo over aim points with common random numbers, scored with Broadie's rough and putting tables. The best aim moves left as skill drops (1 → 11 yd).
+- Feasibility test for the first reproduction: a circular-normal pro dispersion matched to Broadie (2008) Table 2 from 125 yd (median miss 5.4%, 85% greens) averages 2.870 strokes. Broadie (2012) Table 9 says 2.865.
+
+**Not yet**
+- Tests
+- Sidespin and fade/draw
+- Wind
+- Air density and elevation
+- Bounce and roll
+- Real hole shapes
+- Club choice
+- A web app
+- A reliable fit for the high-spin coefficients the irons need
+
+The speed spread is a placeholder, and the direction spread comes from tee shots, not approaches.
+
+## Phases and milestones
+
+Each phase ends with its checks passing. Every session follows the same loop: teach → quiz → build a small piece → check it → Sean commits.
+
+### Phase 0: Setup (due Fri Oct 30)
+- [x] Repo organized; prototype runs from the root; `.venv`; CLAUDE.md and PLAN.md written
+- [x] `journal/` populated (hook verified by running it by hand)
+- [ ] **Sean:** commit and push today's work
+- [ ] **Sean:** add GitHub user `phcompeau` as a collaborator
+- [ ] **Sean:** submit the repo link on Canvas
+- [ ] Optional: project office hours on Oct 30
+
+### Phase 1: Reproduce Broadie, then the skill groups (Oct 31 – Nov 6)
+Goal: the smallest model that matches a published result, with tests.
+1. Split the prototype into small modules: `flight.py`, `shots.py`, `scoring.py`, `optimize.py`. Add `pytest` tests for checks 1 and 2.
+2. **Reproduction R1: Broadie's baseline is self-consistent.** Fit pro approach dispersion to Broadie (2008) Table 2 (Pro1 from the fairway, 100–150 yd: 85% greens, 5.4% median remaining distance).
+   - Show that 1 + E[strokes to finish after the shot] reproduces Broadie (2012) Table 9 at 100, 125 and 150 yd.
+   - State the assumption about green size and test how sensitive the result is to it.
+3. Replace the circular error with Broadie & Ko's model: direction angle plus relative distance error (eqs. 11–12).
+4. Calibrate Am1/Am2/Am3 to the same Table 2 rows (63/46/25% greens; 8.7/12.0/17.3% median remaining distance).
+5. Required-behaviour tests:
+   - Symmetric hole → aim at the centre line.
+   - Water on one side → aim moves away, more for wider dispersion.
+   - Common random numbers give a smooth curve of score against aim.
+
+### Phase 2: Physics upgrade + something to show the TA (Nov 4–13 check-in; checkpoint 2 Tue Nov 10)
+1. 3-D flight: spin axis tilt for fade/draw, wind as the air velocity (drag and lift act on the velocity relative to the air), and air density from temperature, pressure and humidity.
+   - Checks:
+     - With no wind and an untilted spin axis, it must match the 2-D model exactly.
+     - A crosswind's drift must come out in the right direction.
+     - Air density goes down as temperature rises and as pressure falls.
+2. Run all shots at once with numpy arrays, with no Python loop per shot. Target: 4,000 shots × 30 aims in a few seconds.
+3. Aerodynamics at high spin: compare the patent table, its extrapolation, and a second published source (see the data plan). Re-check the short-iron carries.
+4. Second flight check: the patent's Table 5 flight distance, time of flight and landing angle (`aero_flight_check` sheet).
+5. **For the TA check-in:**
+   - A minimal local app (one test hole with sliders for skill, wind and fade/draw) showing the pattern and the best aim.
+   - Be ready to explain R1 and the checks, and to say "I don't know yet" honestly.
+
+### Phase 3: South Park and the live app (checkpoint 3 + app live, Fri Nov 20)
+1. Hole geometry:
+   - Trace greens, fairways, bunkers and water as polygons.
+   - Start with hole 6 (par 3, 187 yd, bunkers around the green), then the par 4s and 5s.
+   - Scale from the hole centrelines in the OSM file and the screenshot yardages.
+   - See the imagery licence note in the data plan.
+2. Scoring on a real hole: point-in-polygon test for the lie, then look up strokes to finish for that lie (B&K eq. 10).
+3. Par 3s first (one shot), then tee shot plus approach on par 4/5. Use the greedy one-shot lookahead (B&K eq. 7, with N = thousands of shots), not full dynamic programming.
+4. Deploy the web app (the course will show how). It doesn't need to be pretty yet; it needs to be live and correct.
+
+### Phase 4: Results and extensions (Nov 21 – Dec 1; demo day + final app, code, README, video due Tue Dec 1)
+1. Main results:
+   - Strokes saved per hole and per round by skill group.
+   - The best aim offset against dispersion (does it grow in proportion, as the hypothesis says?).
+   - The effects of fade/draw and wind.
+2. Sensitivity: how results change with the green-size assumption, with pro vs amateur scoring tables, and with the distance-error model.
+3. Optional "my game" mode: 15–20 Five Iron shots per club gives Sean's own launch, spin and dispersion.
+4. On-course check (qualitative only; see the review notes on why a score comparison over a few rounds can't detect the effect).
+5. README, a video of 5 minutes or less (question → app → how we know it's right), final deploy.
+
+### Phase 5: Exam prep (Dec 1–3)
+- Demo day is practice for explaining the project out loud.
+- Run self-quizzes on every module, the physics, the statistics (Monte Carlo error, common random numbers), every check, and the assumptions.
+
+## Data plan
+
+Rule from the course: data counts only if it's downloaded and in the repo.
+- Everything under `data/external/` was downloaded on Oct 29 with no account, key or application, and opened to check the values.
+- Each folder's `SOURCE.md` has the URL, licence and the exact command to download it again.
+- Papers are kept once each, in `sources/`.
+
+| Model input | In hand | Where | Status / caveat |
+|---|---|---|---|
+| Club launch data (pros) | Trackman 2019 PGA Tour averages: speed, launch, spin, carry, landing angle | xlsx `tour_clubs_2019`; `sources/PGA-AVERAGES-INTERACTIVE.pdf` | ✅ |
+| Club launch data (amateurs) | R&A/USGA *Driving Distance Review 2023*, Table 6: mean drive by handicap (<6: 239, 6–12: 220, 13–20: 200, 21+: 177 yd) | `data/external/randa_usga_2023_distance_report/` | ⚠️ Driver distance only; no launch, spin or irons. |
+| Club launch data (amateurs, cont.) | Trackman driver ball speed by handicap | `data/external/web_text_only_NOT_DATASETS/` | ❌ Web text only, so not a dataset. Citation only. |
+| Club launch data (amateurs, cont.) | USGA R22-01 *Launch conditions of male and female golfers of different skill levels* | — | ❌ The server blocks scripted downloads (403). **Sean:** try opening it in a browser and saving it to `sources/`. It's the best source for amateur launch and spin. |
+| Dispersion by skill | Broadie (2008): tee direction SD 4.0/5.4/6.4/8.1°; 100–150 yd greens hit and median remaining distance | xlsx `skill_groups`; `sources/broadie_wscg_v_200802.pdf` | ✅ Tee direction is measured directly. Approach dispersion must be **fitted** to % greens and median remaining distance; no published approach SDs. |
+| Dispersion (cross-check) | Broadie & Ko (2009) Tables 1–2; Arccos proximity by handicap (web text) | xlsx `skill_sim_targets`, `skill_benchmarks` | ✅ / ⚠️ web text |
+| Strokes-gained baseline | Broadie (2012) Table 9 (PGA, by lie) plus the PGA putting model | xlsx `broadie_strokes`, `putting_pga` | ✅ Pros only. **No amateur table is publicly downloadable** (only in *Every Shot Counts* and apps). Decision: use the pro table as the common yardstick, as B&K did with a single scratch baseline, and state it as an assumption. |
+| Drag/lift coefficients | US Patent 6,729,976 Tables 3–5 (spin ratio 0.085–0.284) | xlsx `aero_coefficients`, `aero_flight_check` | ✅ Covers a drive's flight; irons and wedges reach spin ratio ~0.45. |
+| Drag/lift (second source) | US Patent 6,186,002 (USGA): 43 measured CD/CL points, Re 0.8–2.0×10⁵, spin ratio 0.04–0.22, plus a fitted model | `data/external/usga_patent_6186002_liftdrag/` | ✅ Lets us compare two independent tables, but it doesn't fill the high-spin gap either. No open table above spin ratio 0.3 was found, so wedge flight is an extrapolation and gets checked against Trackman PW/9-iron carries. |
+| Drag/lift (figures only) | Lyu et al. (2018) | `sources/proceedings-02-00238-v2.pdf` | ⚠️ Values appear only in plots. |
+| Wind, temperature, pressure, humidity | Open-Meteo hourly 2021–2025 at the course (ERA5 reanalysis) | `data/external/openmeteo_weather/` | ✅ Model output, not a weather station. Mean wind 6.7 mph. |
+| Weather (station) | NOAA ISD hourly, Allegheny County Airport KAGC, 7.5 km away | `data/external/noaa_isd_kagc/` | ✅ Real observations; ends 2025-08-25; values need decoding (e.g. `+0150` = 15.0 °C). Use it to cross-check Open-Meteo. |
+| Elevation | USGS 3DEP 1 m bare-earth DEM of the course | `data/external/usgs_3dep_dem/` | ✅ 307–373 m across the holes, **66 m (216 ft) of relief**, so uphill/downhill shots matter more here than air density does. |
+| Course outlines | NAIP 0.6 m aerial photo (2022, public domain) with a world file | `data/external/naip_imagery/` | ✅ Trace greens, fairways, bunkers and water from this. **Don't trace from the 18Birdies/Google screenshots**: Google's terms forbid building map datasets from its imagery. The screenshots are still fine to *read* yardages from. |
+| Course scorecard | Par, yards and stroke index for 18 holes; OSM hole centrelines | xlsx `south_park_holes`; `data/south_park_osm_export.geojson` | ✅ OSM has no green, fairway or bunker polygons. |
+
+**Reproduction targets, in order**
+1. **R1 (Phase 1):** Broadie's baseline is self-consistent at approach distances. A feasibility test gave 2.870 vs 2.865 at 125 yd.
+2. **R2 (Phase 1):** the 100–150 yd greens-hit and median-remaining-distance stats for Am1–Am3 (Broadie 2008, Table 2).
+3. **R3 (Phase 2):** the patent's Table 5 flight distance, time and landing angle.
+
+Broadie & Ko's headline results (round score 100.3; 20 yd of extra distance saving 1.2 strokes) **cannot** be reproduced. They depend on the paper's course maps, its "bad shot" mixture model, and its tree/recovery rules, all of which the paper leaves out. Use those numbers as context, not as checks.
