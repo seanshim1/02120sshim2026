@@ -30,7 +30,7 @@ Sub-questions. Each one has a check and something the app shows:
 - Build the smallest working version first and check it against a known answer before extending it. Resist building everything at once.
 - Every model change needs a check: a hand-solvable special case, a published value, or a behaviour the science requires. "It runs" is not a check.
 - Sean writes their own commit messages. Never commit on Sean's behalf. At the end of every session, remind Sean to commit and push.
-- **Never edit anything in `.claude/hooks/`.** The course requires `save_journal.py` to stay unchanged, even if a linter or type checker flags it.
+- **Never edit anything in `.claude/hooks/`.** `save_journal.py` must stay identical to the course's official copy, even if a linter or type checker flags it. The only allowed change is to replace it, unchanged, with a newer official version when the course publishes updated setup instructions and Sean asks for it. That happened on Nov 3, from `project/journal/setup.txt`. `.git/hooks/pre-commit` is also the course's file; leave it as installed.
 
 ## Layout
 

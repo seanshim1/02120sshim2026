@@ -1727,3 +1727,45 @@ It covers 1:16 pm to 1:50 pm today: 7 of your messages and my replies, each labe
 **If you want the whole session:** the journal hook already keeps a complete readable copy at `journal/readable/4af06db4-e9bd-49e5-ade9-2872bfc6cff1.md` in your repo. It updates every time you commit.
 
 `flight.py`, `tests/` and the CLAUDE.md edit are still uncommitted, so commit and push when you're ready.
+
+*Claude used Bash: `git status --short 2>/dev/null; git show --stat --format='%h %s' HEAD 2>/dev/null | tail -4`*
+
+**Claude:** The push worked: commit `a32af9b` is on GitHub. But that command was the one from Nov 6, so it **only committed the journal**. Today's work is still uncommitted:
+
+```
+ M CLAUDE.md      ← the hooks-rule edit from Nov 3
+?? flight.py      ← the new physics module
+?? tests/         ← your three tests
+```
+
+To commit them, run this with your own message describing today's work:
+
+```
+! git add flight.py tests CLAUDE.md && git commit -m "your message here" && git push
+```
+
+The pre-commit hook adds the latest journal automatically, so you don't need to list it.
+
+A message that says what changed and why helps the grader reading your git history. For example, mention splitting the physics out of `main.py` and adding tests. Write it in your own words.
+
+**Claude:** Your files are safely on GitHub now (commit `d0a3528`), including `flight.py`, `tests/test_flight.py` and the CLAUDE.md edit. But the commit message is literally **"your message here"**. That was a placeholder for you to replace, and I should have made that clearer. Since the graders read your git history, it's worth fixing.
+
+You have two options.
+
+**Option A: rewrite the message (recommended).** This commit is the newest one, and you're the only person pushing to this repo, so it's safe to replace:
+
+```
+! git commit --amend -m "Your real message" && git push --force-with-lease
+```
+
+- `--amend` replaces the last commit's message. The files stay the same.
+- `--force-with-lease` is needed because GitHub already has the old version. The "with-lease" part refuses to overwrite anything if someone else had pushed in the meantime, which makes it the safe form of force-pushing.
+
+**Option B: leave it.** Your next commit's message can say what the previous one contained. It's simpler, but the placeholder stays in the history for good.
+
+For the message, describe what changed and why. This commit moved the flight physics out of `main.py` into its own module and added three tests:
+- no air matches the formula
+- the driver carry matches Trackman
+- the 9-iron lookup's round trip lands at 150 yd
+
+Put that in your own words.
