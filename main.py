@@ -5,6 +5,8 @@ water on the right. For each skill level, simulate thousands of shots with rando
 errors, score each landing spot with Broadie's strokes-to-finish data, and find the
 aim point that gives the lowest average score.
 
+Ball flight physics lives in flight.py.
+
 Run:  python main.py      (needs numpy, pandas, matplotlib, openpyxl)
 Data: data/golf_project_data.xlsx (run from the repo root).
 """
@@ -14,11 +16,9 @@ import pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import flight
 
 DATA = "data/golf_project_data.xlsx"
-MASS, DIAM, RHO, G = 0.04593, 0.04267, 1.225, 9.81   # ball (kg, m), air (kg/m^3), gravity
-AREA = math.pi * DIAM**2 / 4
-MPH, YD = 0.44704, 0.9144                            # mph -> m/s, yard -> m
 
 # ---- the test hole (yards; x = left/right, y = down the line from the ball) ----
 PIN = np.array([0.0, 150.0])
@@ -32,33 +32,8 @@ SHOTS = 4000
 SKILLS = {"Tour pro": (4.0, 0.03), "Low amateur (70-83)": (5.4, 0.045),
           "Mid amateur (84-97)": (6.4, 0.055), "High amateur (97-120)": (8.1, 0.07)}
 
-aero = pd.read_excel(DATA, sheet_name="aero_coefficients")
-aero = aero[aero.ball == "prior_art"].groupby("spin_ratio")[["lift_coefficient", "drag_coefficient"]].mean()
-SR, CL, CD = aero.index.to_numpy(), aero.lift_coefficient.to_numpy(), aero.drag_coefficient.to_numpy()
-clubs = pd.read_excel(DATA, sheet_name="tour_clubs_2019").set_index("club")
 strokes = pd.read_excel(DATA, sheet_name="broadie_strokes")
 putts = pd.read_excel(DATA, sheet_name="putting_pga")
-
-
-def carry_yards(speed_mph, launch_deg, rpm, air=True, dt=0.002):
-    """Step the ball through the air (gravity, drag, backspin lift); return carry in yards."""
-    v = speed_mph * MPH
-    vx, vy = v * math.cos(math.radians(launch_deg)), v * math.sin(math.radians(launch_deg))
-    x = y = 0.0
-    w = rpm * 2 * math.pi / 60
-    while y >= 0:
-        s = math.hypot(vx, vy)
-        ax, ay = 0.0, -G
-        if air:
-            sr = w * DIAM / 2 / s
-            cl, cd = np.interp(sr, SR, CL), np.interp(sr, SR, CD)
-            q = 0.5 * RHO * AREA * s * s / MASS
-            ax += -q * (cd * vx + cl * vy) / s
-            ay += q * (cl * vx - cd * vy) / s
-        vx, vy = vx + ax * dt, vy + ay * dt
-        x, y = x + vx * dt, y + vy * dt
-        w *= 1 - 0.04 * dt                           # spin decays about 4% per second
-    return x / YD
 
 
 def strokes_to_finish(points):
@@ -82,20 +57,20 @@ def landing_points(aim_x, dir_sd, speed_sd, rng, carry_of_speed, base_speed):
 
 def main():
     # Check 1: no air -> textbook projectile range v^2 sin(2 theta) / g
-    v = 150 * MPH
-    print(f"No-air check: simulated {carry_yards(150, 30, 0, air=False):.1f} yd, "
-          f"formula {v * v * math.sin(math.radians(60)) / G / YD:.1f} yd")
+    v = 150 * flight.MPH
+    print(f"No-air check: simulated {flight.carry_yards(150, 30, 0, air=False):.1f} yd, "
+          f"formula {v * v * math.sin(math.radians(60)) / flight.G / flight.YD:.1f} yd")
     # Check 2: average PGA Tour drive should carry about 275 yd
-    d = clubs.loc["Driver"]
-    print(f"Tour drive check: simulated {carry_yards(d.ball_speed_mph, d.launch_angle_deg, d.spin_rate_rpm):.1f} yd, "
+    d = flight.clubs.loc["Driver"]
+    print(f"Tour drive check: simulated {flight.carry_yards(d.ball_speed_mph, d.launch_angle_deg, d.spin_rate_rpm):.1f} yd, "
           f"published {d.carry_yards} yd")
 
     # Use a 9-iron launch and spin; tabulate carry against ball speed once, then interpolate.
-    nine = clubs.loc["9 Iron"]
+    nine = flight.clubs.loc["9 Iron"]
     speeds = np.linspace(80, 135, 23)
-    carries = np.array([carry_yards(s, nine.launch_angle_deg, nine.spin_rate_rpm) for s in speeds])
+    carries = flight.carry_curve(nine.launch_angle_deg, nine.spin_rate_rpm, speeds)
     carry_of_speed = lambda s: np.interp(s, speeds, carries)
-    base_speed = np.interp(PIN[1], carries, speeds)  # speed whose carry is exactly the pin distance
+    base_speed = flight.speed_for_carry(PIN[1], speeds, carries)  # speed whose carry is exactly the pin distance
     print(f"Ball speed for a {PIN[1]:.0f}-yd carry with 9-iron launch and spin: {base_speed:.1f} mph\n")
 
     aims = np.arange(-20, 11, 1.0)                   # aim points, yards left (-) or right (+) of the pin

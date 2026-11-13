@@ -1769,3 +1769,636 @@ For the message, describe what changed and why. This commit moved the flight phy
 - the 9-iron lookup's round trip lands at 150 yd
 
 Put that in your own words.
+
+**Claude:** That worked. Commit `ef540ea` replaced the placeholder on GitHub. The `+ ... (forced update)` line means the old commit was swapped for the new one, and the hook added the latest journal too. Your message says what changed and why, which is what a grader wants to see.
+
+One small inaccuracy: the physics was **copied** into `flight.py`, not moved yet. `main.py` still has its own copy of `carry_yards` and the constants. The next step is to make `main.py` use `import flight` and delete its copy, which turns "moved" into the truth. Then we check that it still prints the same baseline numbers (2.047, 2.277, 2.399, 2.543 strokes and so on).
+
+## Where you are
+
+- ✅ `flight.py` has passing tests, and it's committed and pushed
+- ⬜ `main.py` switched over to `flight.py`
+- ⬜ `scoring.py`, which takes the hole as an argument (your Q2 answer)
+- ⬜ `shots.py` and `optimize.py`
+- ⬜ First-reproduction test: 125 yd should give about 2.865 strokes
+- ⏰ **The TA check-in must happen by Nov 13 (Friday).** What you have now is enough to show: the module, the tests, and your explanation of how you chose the tolerances.
+
+Unanswered quiz questions to come back to:
+- the np.interp lookup at 108.75 mph by hand, the argument order, and the one-line guard
+- the no-air questions about `air=False`, halving `dt`, and `radians(30)`
+- the lob wedge's spin ratio
+- when a carry bias wouldn't cancel
+
+Do you want to switch `main.py` over now, or stop here for today?
+
+**Student:** what is the exact reason for moving the physics our of main py
+
+*Claude used Bash: `grep -n "^def \|^MASS\|^RHO\|^G \|DIAM" flight_check.py | head -20`*
+
+**Claude:** The program gives exactly the same output either way, so the move isn't about making it *work*. It's about four things that will matter over the next three weeks. Each one is specific to this project.
+
+## 1. There's already a second copy of the physics, and copies drift apart
+
+`flight_check.py` has **its own** `carry_yards` (line 39), separate from the one in `main.py`. So the prototype already had two copies of the ball-flight physics.
+
+Here's what goes wrong. In Phase 2 you'll add wind. If you add it to `main.py`'s copy and forget `flight_check.py`'s, your checks are now testing **different code from what the simulation runs**. The checks would pass and tell you nothing. With one `flight.py` that everything imports, there's one place to change and one thing being tested.
+
+## 2. The web app needs the physics without the rest of `main.py`
+
+By Nov 20 there has to be a live app. It needs `carry_yards`, but not `main.py`'s made-up hole (the round green and the water at x = 18 yd) or its plotting code. `main.py` mixes all of that together. `flight.py` holds only the physics, so the app can `import flight` and get exactly that.
+
+## 3. A failing test points at one piece
+
+CLAUDE.md says every model change needs a check. Suppose the final number comes out wrong, say 2.95 strokes instead of 2.865. With everything in one file, the bug could be in the physics, the random errors, the scoring or the search. With separate modules, each has its own tests against its own known answer:
+
+- `flight.py` against the no-air formula
+- `scoring.py` against Broadie's table by hand
+- and so on
+
+If `test_flight.py` still passes, you know the bug **isn't** in the physics, and you've ruled out a quarter of the code without reading it.
+
+## 4. Phase 2 will rewrite the physics, and the tests guard it
+
+Phase 2 replaces the 2-D flight with 3-D, wind and air density. That's a big rewrite of exactly this code. Because `flight.py` now has tests, you can rewrite it and rerun `pytest`. If the no-air and driver tests still pass, you know the new version didn't break what already worked. That's called a **regression test**.
+
+## The honest trade-off
+
+More files means more to keep track of, and for a 146-line script that runs once, splitting it would be overkill. It pays off here because this code will be **reused** (the app and the checks), **rewritten** (Phase 2), and **examined** (the Dec 3 exam, where you'll explain each piece on its own).
+
+**Check yourself:** of the four reasons, which one would still apply if you never built the web app? Which would still apply if you never changed the physics again?
+
+**Student:** and we moved it from main to flight py right?
+
+**Claude:** Not completely yet. We **copied** it.
+
+- **`flight.py`** has the physics: the constants (`MASS`, `DIAM`, `RHO`, `G`, `AREA`, `MPH`, `YD`), the aero table, `carry_yards`, plus the two new named functions `carry_curve` and `speed_for_carry`.
+- **`main.py`** still has its **own copy** of the same things, lines 19–21 and 35–37 (constants and aero table) and lines 43–61 (`carry_yards`). It doesn't use `flight.py` at all.
+
+You can check this yourself: `main.py` has no `import flight` line.
+
+So right now there are actually **three** copies of the flight physics: `main.py`, `flight.py` and `flight_check.py`. That's exactly the drift problem from reason 1.
+
+## To finish the move
+
+1. In `main.py`, add `import flight`.
+2. Delete `main.py`'s copy of the constants, the aero table and `carry_yards`.
+3. Replace the uses with `flight.carry_yards(...)`, `flight.clubs`, `flight.MPH` and so on. Use `flight.carry_curve` and `flight.speed_for_carry` for lines 96 and 98.
+4. Run `main.py` and check that it prints **exactly the same numbers** as the baseline we saved (2.047, 2.277, 2.399, 2.543 strokes, 106.4 mph and so on).
+
+Later, `flight_check.py` gets the same treatment, or gets retired, since its checks now live in `tests/`.
+
+Do you want to try steps 1–3 yourself? It's mostly deleting code and adding `flight.` in front of names. Then we'll run step 4 together and compare to the baseline.
+
+**Student:** complete the move. Once you are done, give me a summary of what we have built in our project now and how it works/where they are
+
+*Claude used Bash: `git status --short && git log --oneline -1 && md5 -q main.py && git show HEAD:main.py | md5 -q`*
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/main.py`*
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/main.py`* (x3)
+
+*Claude used Bash: `S=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1...`*
+
+**Claude:** The move is finished, and `main.py`'s output is **identical** to the baseline we saved before the split. I compared every printed line with `diff`. The three tests still pass.
+
+## What changed in `main.py`
+
+- **Removed:** its own copy of the constants (`MASS`, `DIAM`, `RHO`, `G`, `AREA`, `MPH`, `YD`), the aero table, the clubs table, and the whole `carry_yards` function. That's 31 lines.
+- **Added:** `import flight`, plus a docstring line pointing to `flight.py`.
+- **Changed:** inside `main()`, the physics calls now go through the module:
+  - `flight.carry_yards(...)`, `flight.clubs`, `flight.MPH`, `flight.G`, `flight.YD`
+  - line 96's list comprehension became `flight.carry_curve(...)`
+  - line 98's reverse `np.interp` became `flight.speed_for_carry(...)`
+
+`main.py` now has no physics of its own. It's only the hole, the shot errors, the scoring, the search and the plot.
+
+---
+
+# What the project contains now
+
+## Files and what each one does
+
+```
+02120sshim2026/
+├── flight.py            ✅ ball-flight physics (one copy, tested)
+├── main.py              ✅ the prototype: best aim on one test hole
+├── flight_check.py      ⚠️ older physics checks, still with its OWN copy of carry_yards
+├── tests/
+│   └── test_flight.py   ✅ 3 tests, all passing
+├── data/
+│   ├── golf_project_data.xlsx      every table the model reads
+│   ├── south_park_osm_export.geojson   hole centrelines (no green outlines)
+│   ├── south_park_holes/           18 screenshots (yardages only)
+│   └── external/                   weather, elevation, aerial photo, etc.
+├── sources/             the papers + course project description
+├── docs/                your proposal
+├── journal/             session logs (written by the course hook)
+├── CLAUDE.md            the question, the rules, the conventions
+└── PLAN.md              phases, deadlines, data plan
+```
+
+## How a run of `main.py` works, step by step
+
+1. **Physics (`flight.py`).** For a 9-iron launch angle and spin, simulate the carry at 23 ball speeds from 80 to 135 mph. That's the `carry_curve` table. Then look up the speed that carries exactly 150 yd (`speed_for_carry`): **106.4 mph**.
+2. **The hole (`main.py`).** A made-up hole: pin 150 yd away, a round green with a 14-yd radius, water everywhere more than 18 yd right of the pin.
+3. **The shots (`landing_points` in `main.py`).** For each skill level, 4,000 random shots. Each gets a random **direction** error (spread from Broadie's tee-shot data) and a random **speed** error (a placeholder guess). The speed becomes a distance through the carry table.
+4. **Scoring (`strokes_to_finish` in `main.py`).** Each landing spot gets an expected number of strokes to hole out:
+   - on the green: the putting table
+   - off the green: Broadie's rough table
+   - in the water: a penalty stroke plus a drop
+5. **The search (`main()`).** Try every aim point from 20 yd left to 10 yd right, using the **same random shots** for each (common random numbers), and pick the lowest average.
+6. **Output.** For example: "High amateur: best aim 11 yd left, saves 0.061 strokes vs. aiming at the flag." Plus the figure `best_aim.png`.
+
+## What's checked, and how
+
+| Check | Where | Result |
+|---|---|---|
+| No air matches v² sin 2θ / g | `tests/test_flight.py` | 434.0 vs 434.1 yd ✅ |
+| Driver matches Trackman | `tests/test_flight.py` | 275.3 vs 275.0 yd, tolerance 2 yd ✅ |
+| Lookup round trip lands at 150 yd | `tests/test_flight.py` | off by 0.004 yd ✅ |
+| The split changed nothing | compared with the saved baseline | identical output ✅ |
+
+Run the tests with `! .venv/bin/python -m pytest tests/ -q`.
+
+## Known weak spots
+
+- **Short irons fly 4–7 yd long.** Their spin ratio is beyond the patent table's 0.284 maximum. The 3-wood is 8.7 yd long for another reason we haven't found yet.
+- **The speed spread is a placeholder**, and the direction spread is borrowed from tee shots.
+- **Pro scoring tables are used for amateurs.** That's an assumption to state.
+- **`flight_check.py` still has its own copy of the physics.** We should either point it at `flight.py` or retire it, since `tests/` now covers its checks.
+
+## Next steps
+
+1. `scoring.py`: move `strokes_to_finish` out, taking the hole as an argument (your Q2 answer).
+2. `shots.py` and `optimize.py`: the same treatment for `landing_points` and the aim search.
+3. **The first reproduction as a test:** pro dispersion from 125 yd should give about **2.865** strokes.
+4. **The TA check-in must happen by tomorrow (Nov 13).** This summary is close to what you'd walk the TA through.
+
+## Before you commit
+
+`git status` shows two files that shouldn't go into the repo:
+- `.DS_Store`: a hidden file macOS creates in folders
+- `data/~$golf_project_data.xlsx`: a lock file Excel creates while the spreadsheet is open
+
+Add both to `.gitignore` (`.DS_Store` and `~$*`) so `git add` never picks them up. Then commit `main.py` with your own message:
+
+```
+! git add main.py .gitignore && git commit -m "..." && git push
+```
+
+**One question to check yourself:** `main.py` still works out `carry_of_speed` with `np.interp(s, speeds, carries)` (speeds first), but `speed_for_carry` uses `np.interp(target, carries, speeds)` (carries first). Why is the order different in the two?
+
+**Student:** Give me a more detailed explanation of our weak spots 2, 3, and 4 (the first one I understand).
+
+Also, what would be the best method to visualize/animate our demo code so that it is easier to understand and demonstrate.
+
+*Claude used Bash: `sed -n '28,66p' flight_check.py; echo ----; .venv/bin/python - <<'EOF' import math, numpy as np, pan...`*
+
+*Claude used Bash: `sed -n '14,27p' flight_check.py; grep -n "MASS\|RHO\|DT\|dt=" flight.py | head`*
+
+*Claude used Bash: `(which pdftotext && pdftotext sources/Project_Description_F26.pdf - | grep -i -n -B1 -A2 "streamlit\...`*
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' import numpy as np, flight, main nine = flight.clubs.loc["9 Iron"]; speed...`*
+
+**Claude:** ## Weak spot 2: the shot errors are guesses, not fitted to data
+
+Every random shot in `main.py` gets two errors, from the `SKILLS` table on lines 29–33:
+
+| Skill | Direction spread | Speed spread |
+|---|---|---|
+| Tour pro | 4.0° | 3% |
+| High amateur | 8.1° | 7% |
+
+**The direction numbers come from tee shots.** Broadie measured them on *drives*. We're using them for 150-yd *approach shots*, and nobody has shown that a golfer's angle error is the same with a driver and a 9-iron. The shorter, more upright 9-iron is probably more accurate in angle.
+
+**The speed numbers come from nowhere.** They're a placeholder I typed in for the first draft to make the program run. The comment on line 31 says so.
+
+**How far off are they?** I measured the landing pattern these numbers produce at 150 yd and compared it with Broadie's real greens-hit rates:
+
+| Skill | Left/right spread | Long/short spread | Greens hit (ours) | Broadie |
+|---|---|---|---|---|
+| Tour pro | 10.5 yd | 5.8 yd | 76% | 85% |
+| Low amateur | 14.1 | 8.6 | 54% | 63% |
+| Mid amateur | 16.7 | 10.5 | 42% | 46% |
+| High amateur | 21.1 | 13.4 | 29% | 25% |
+
+That's not a perfect comparison, since Broadie's numbers cover 100–150 yd and our green is a made-up 14-yd circle. But it shows the model **isn't calibrated**: three groups miss too often and one hits too often. Our patterns are also about **twice as wide as they are deep**, which is a direct result of borrowing the driver's angle error.
+
+**Why it matters:** the best aim depends almost entirely on how wide the scatter is compared with how far the water is. If the left/right spread is too big, the "aim 11 yd left" answer is too cautious. **This is the biggest weakness for the actual question.** The fix is Phase 1 step 4: choose the two spreads so the model reproduces Broadie's two numbers for each group (% greens hit and median miss distance). Two targets and two unknowns is exactly enough to solve.
+
+## Weak spot 3: everyone is scored with pro numbers
+
+After a shot lands, `strokes_to_finish` asks: "from here, how many more strokes on average?" It reads the answer from Broadie's **PGA Tour** tables:
+
+| From | 10 yd | 20 yd | 30 yd | 50 yd |
+|---|---|---|---|---|
+| Rough | 2.34 | 2.59 | 2.70 | 2.87 |
+| Sand | 2.43 | 2.53 | 2.66 | 2.92 |
+
+| Putt length | 3 ft | 10 ft | 20 ft | 30 ft |
+|---|---|---|---|---|
+| Average putts | 1.05 | 1.61 | 1.87 | 1.98 |
+
+Those are **pro** numbers. A pro gets up and down from 20 yd in the rough in 2.59 strokes on average. A 20-handicap might take well over 3. So for amateurs, we're:
+
+1. **Underestimating the cost of missing the green.** A miss costs a pro roughly half a stroke more than being on the green. It costs an amateur more.
+2. **Probably understating "strokes saved."** If misses really cost more, then aiming smartly saves more than our numbers say.
+
+**Which way does the best aim move?** It isn't obvious, and you should say that honestly. More expensive misses on *both* sides (water on the right, rough on the left) partly cancel. That's why PLAN.md Phase 4 lists it as a **sensitivity test**: rerun with the penalties scaled up and see how much the best aim moves. Meanwhile, the README and the exam answer is: "we used pro tables for everyone because no amateur table is public; this likely understates amateurs' savings."
+
+## Weak spot 4: `flight_check.py` has its own copy of the physics, and it has already drifted
+
+I compared the two copies, and **they already give different answers:**
+
+| Club | `flight.py` | `flight_check.py` | Difference |
+|---|---|---|---|
+| Driver | 275.3 | 275.4 | +0.1 yd |
+| 9 Iron | 154.6 | 154.7 | +0.1 yd |
+
+The equations are the same, written with different variable names. The cause is one constant: `flight_check.py` uses `TIME_STEP = 0.001` and `flight.py` uses `dt = 0.002`. That's the same 0.1-yd time-step effect we measured when choosing tolerances.
+
+0.1 yd is harmless. **The danger is the pattern.** When you add wind in Phase 2, you'll add it to `flight.py`. Then `flight_check.py` will keep reporting "all fine" about physics the simulation no longer uses. A check that tests a different copy of the code proves nothing about the real code.
+
+**The fix:** either make `flight_check.py` use `import flight`, or retire it, since `tests/test_flight.py` already covers its main checks. Retiring it is simpler. Its per-club Trackman table could become one more test that loops over all the clubs.
+
+---
+
+## How to show the demo visually
+
+The program's whole idea is **"move the aim point and watch the expected score change."** The best visual shows exactly that.
+
+### 1. The main one: an "aim sweep" animation (two panels)
+
+```
+┌──────── the hole (from above) ────────┐  ┌──── expected strokes vs aim ────┐
+│        ●●●  ○                     ░░░ │  │ 2.62 ┤                        ╱ │
+│      ●●●●●●●  ← 4,000 landing     ░░░ │  │      │ ╲                    ╱   │
+│       ●●(⛳)●●    dots, coloured   ░░░ │  │ 2.56 ┤   ╲___         ___╱     │
+│        ●●●●●     by score         ░░░ │  │      │       ╲_●_____╱  ← you  │
+│          ✕ aim marker      water  ░░░ │  │ 2.54 ┤         best           │
+└───────────────────────────────────────┘  └──────┴──────────────────────────┘
+```
+
+- **Left:** the hole seen from above, with the green, the water and the pin. The aim marker slides from left to right, and the 4,000 landing dots slide with it. Colour each dot by its score: green = on the green, orange = rough, blue = water.
+- **Right:** the expected-strokes curve is drawn point by point as the aim moves. A dot marks the current aim, and the minimum is marked at the end.
+- Viewers literally see the cloud of shots spill into the water as the aim moves right, and the curve rise at the same moment. That's the whole argument in about 10 seconds.
+
+**A nice bonus from common random numbers:** because every aim uses the *same* 4,000 random shots, the cloud **slides smoothly** instead of flickering into a new random pattern each frame. That's a good thing to point out in the demo, because it shows what CRN does.
+
+### 2. The physics one: a side-view flight animation
+
+The ball's path drawn as it flies, from the side, with these on the same axes:
+- no air (the parabola) vs. with air
+- driver vs. pitching wedge (low vs. high spin)
+- later, headwind vs. tailwind
+
+This covers sub-question 1 and makes drag and lift visible: the ball with air climbs, then drops steeply. It's a good way to open the video before the strategy part.
+
+### 3. The interactive one: the web app
+
+The app due Nov 20 can be the live version of #1: sliders for **skill**, **aim**, and later **wind** and **fade/draw**, redrawing the landing cloud and the curve. For the demo you'd drag the aim slider instead of playing an animation. Which framework to use depends on what the course shows for deployment. Streamlit is a common choice for Python.
+
+### Tools and order
+
+- **matplotlib** (already installed) can do #1 and #2 with `matplotlib.animation.FuncAnimation`, saved as a GIF for the README and the video.
+- **Build the smallest version first:** a static figure with three snapshots (aim left, best, right), then animate it.
+- Keep the plotting code in its own file, e.g. `plots.py`, so it's separate from the model, for the same reasons we split out `flight.py`.
+
+Which do you want to build first? I'd suggest #1, since it explains the main result. We can do it together: I set up the animation framework, and you write the part that colours each dot by its lie.
+
+`main.py` is still uncommitted, along with the `.gitignore` additions for `.DS_Store` and `~$*`. Commit those with your own message before we start.
+
+**Student:** so test flight py already does everything we needed flight check for
+
+*Claude used Bash: `sed -n '1,13p;67,200p' flight_check.py`*
+
+**Claude:** Almost, but not quite. `flight_check.py` does two things:
+
+| What `flight_check.py` does | Covered by `tests/test_flight.py`? |
+|---|---|
+| **Check 1:** no air matches v² sin 2θ / g | ✅ Yes, `test_no_air_matches_formula` |
+| **Check 2:** all **12 clubs** against Trackman, printed as a table | ⚠️ **Only the driver** (`test_driver_with_air`) |
+
+And the tests do one thing `flight_check.py` never did: the **9-iron round trip** (`test_speed_for_carry_round_trip`).
+
+So retiring `flight_check.py` today would lose the **all-clubs comparison**. That's the table where we found the 3-wood, 9-iron and PW running 7–9 yd long, so it's worth keeping in some form.
+
+## Two kinds of checks
+
+The two files are doing slightly different jobs:
+
+- **A test** gives a yes/no answer. It passes or fails automatically, and it's meant to catch something *breaking*.
+- **A report** prints numbers for a person to look at. Nothing passes or fails. It's meant to *understand* the model, like the all-clubs table.
+
+`flight_check.py` is really a **report**, and reports are useful too. The problem isn't that it exists. The problem is its private copy of the physics.
+
+## Options
+
+1. **Keep it as a report, but make it use `flight.py`.** Delete its own `carry_yards` and constants, add `import flight`. It then prints the table for the physics we actually use.
+2. **Turn the all-clubs check into a test** that loops over every club. This brings back the decision from earlier: what to do about the clubs we *know* fail (3-wood, 9-iron, PW)?
+   - (a) loosen the tolerance until they pass
+   - (b) leave them failing
+   - (c) test only the clubs we trust, and note the known gap
+   - (d) something else
+
+   pytest has a tool for (d): you can mark a test as an "expected failure" (`xfail`). It still runs, and pytest reports it as a known problem instead of a failure. If it ever starts *passing*, say after the Phase 2 aerodynamics fix, pytest tells you that too.
+3. **Both:** a test for the trusted clubs plus the report for the full picture.
+
+I'd suggest **option 1 now**, since it's quick and removes the drifted copy. Then do **option 2 with `xfail`** when we work on the high-spin aerodynamics in Phase 2.
+
+Which do you prefer? If you pick option 1, try it yourself, following the same steps we used for `main.py`:
+1. Add `import flight`.
+2. Delete its own constants, `load_coefficients` and `carry_yards`.
+3. Change the calls to use `flight.`.
+4. Check that the club table prints the same numbers as `flight.py`. Expect them to be about 0.1 yd *different* from before, because of the time step. Can you explain why that's expected and not a bug?
+
+**Student:** go ahead and implement option 1 for me. and let's explore the animation options after
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/flight_check.py`*
+
+**Claude:** You'd already added `import flight` on line 13, so I'll finish the rest. First I'll save the current report output to compare against:
+
+*Claude used Bash: `S=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1...`*
+
+*Claude used Write: `/Users/seanshim/python/02120sshim2026/flight_check.py`*
+
+*Claude used Bash: `S=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1...`* (x3)
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`* (x2)
+
+**Claude:** The draft works. Its numbers match `main.py` exactly: best aim 11 yd left, 2.543 strokes, aiming at the flag costs 0.061 more. That's a quick check that the animation is drawing the real model.
+
+**To watch it**, type:
+
+```
+! open /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/scratchpad/aim_sweep_draft.gif
+```
+
+## What you'll see
+
+- **Left panel:** the hole from above. The ✕ (aim) slides from 20 yd left to 10 yd right, and 1,500 of the 4,000 shots move with it. Each dot is coloured by where it ends up:
+  - 🟢 green: on the green
+  - 🟠 orange: rough
+  - 🔵 blue: in the water
+- **Right panel:** the expected-strokes curve is drawn as the aim moves. When the sweep ends, a ★ marks the best aim.
+- Early on (aim 15 yd left) only a few dots are blue. As the ✕ passes the pin and heads right, the blue fills up and the curve climbs steeply. That's the whole result, readable in about 5 seconds.
+
+## Things the draft already shows
+
+1. **Common random numbers make it smooth.** The cloud keeps its shape and just slides, because every aim uses the same 4,000 random shots.
+2. **It makes weak spot 2 visible.** The cloud is clearly **wider than it is deep**, the borrowed driver angle error from earlier. Anyone watching can see it, so this animation will also be how you *show* the fix once the spreads are calibrated.
+3. **The curve is flat near the best aim.** From 15 to 8 yd left the score barely changes (2.551 vs 2.543). For the demo, that means "aim about 10 yd left" is a fair summary; the exact yard hardly matters.
+
+## Rough edges in the draft
+
+- On the final frame, the ✕ is still at +10 (the last aim) while the label says "best: 11 yd left". The cloud should **jump back to the best aim** at the end.
+- It shows one skill level. The demo could play all four one after another, or show four curves on the right.
+- The hole is the made-up test hole, not South Park. That comes in Phase 3.
+
+## Decisions for you
+
+1. **Do you like this layout** (hole + curve side by side)? Or would you rather try the **side-view flight animation** (#2) or the **slider app** (#3) first?
+2. If you keep it, it becomes a real project file such as `plots.py`. Following the course rules, you should write part of it. I'd suggest you write the function that colours each dot (`colours(p)`). It's 3 lines, and it uses the same test as `strokes_to_finish`: is the dot in the water, on the green, or neither?
+
+Before that, **commit** what changed today: `main.py`, `flight_check.py`, and the `.gitignore` additions for `.DS_Store` and `~$*`. Write the message in your own words, and describe what changed rather than leaving a placeholder.
+
+**Student:** ! open /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/scratchpad/aim_sweep_draft.gif
+
+*Claude used Bash: `open /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6c...`*
+
+*Claude used Bash: `ls -la /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc...`*
+
+**Claude:** My scratch folder was cleared overnight, so the draft is gone. I'll rebuild it, fixing the rough edge I mentioned: at the end, the cloud now jumps back to the best aim.
+
+*Claude used Bash: `S=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+**Claude:** The animation should now be open in Preview. If it doesn't play, press space or use the arrow keys to step through the frames.
+
+The final frame is fixed: after the sweep, the ✕ and the cloud **jump back to the best aim (11 yd left)**, with the ★ on the curve. The picture now matches the label. Notice how much less blue there is than when the aim was right of the pin. That's the reason aiming left wins.
+
+Two notes:
+- **Why your `!` command didn't run:** the `!` has to be the very first character in the prompt box, so Claude Code switches into shell mode. Your message reached me as plain text, so I ran it for you. That's also how I found the old GIF was gone.
+- **The scratch folder gets cleared**, which is why the first draft vanished. To keep this one, copy it somewhere permanent:
+  ```
+  ! cp /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/scratchpad/aim_sweep_draft.gif ~/Desktop/
+  ```
+
+## Your decisions
+
+1. **Keep this layout** (hole + curve)? Or look at the side-view flight animation or the slider app first?
+2. If you keep it, it becomes `plots.py` in the repo, and you write the `colours(p)` function: 3 lines that decide water / green / rough for each dot.
+
+**Today is Nov 13, the last day for the TA check-in.** If you haven't had it yet, this GIF plus `pytest` passing is a strong thing to show.
+
+You haven't committed yet. `main.py` and `flight_check.py` both changed, and `.gitignore` still needs `.DS_Store` and `~$*`. Commit with your own message before the check-in.
+
+**Student:** can i see the side view flight
+
+*Claude used Bash: `S=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+**Claude:** The side-view animation should be open in Preview now. All four balls are launched at the same moment and fly in **real time**, with a clock in the corner, so you can compare both distance and hang time.
+
+| Shot | Carry | Time in the air | Peak height |
+|---|---|---|---|
+| Driver, **no air** (grey dashed) | 231 yd | 2.9 s | 11 yd |
+| Driver, with air (red) | **275 yd** | 6.8 s | 32 yd |
+| 7-iron (purple) | 172 yd | 5.8 s | 29 yd |
+| Pitching wedge (green) | 143 yd | 5.5 s | 29 yd |
+
+The height axis is stretched about 3× so you can see the shapes. Real trajectories are flatter than they look here.
+
+## Three things it shows
+
+**1. Air makes the driver go *farther*, not shorter.** Most people expect air to only slow the ball down. But the red ball carries **44 yd past** the no-air ball and stays up more than twice as long. That's **lift**: backspin makes the air push the ball *upward*, perpendicular to its motion. With a low 11° launch, lift does more good than drag does harm. This is a great opening for the video, because it's surprising and it's physics.
+
+**2. The paths aren't symmetric.** The grey no-air path is a perfect parabola, the same going up as coming down. The paths with air rise gradually and **fall steeply**, because drag has slowed the ball by the time it comes down. You can see the peak sitting past the middle of each flight.
+
+**3. Wedges come down much more steeply than the driver.** The green and purple curves drop almost straight down at the end. The driver comes in at a flatter angle. That's why approach shots stop near where they land, while drives roll, which connects to the bounce-and-roll weak spot.
+
+## Honest caveats
+
+- The PW lands at 143 yd here. Trackman says 136, so it's 7 yd long, the high-spin table problem from earlier. Every number in this animation comes from the same `flight.py` physics, short-iron errors included.
+- `flight.py` only returns the *carry*, not the whole path. So this draft has its own copy of the stepping loop that also records the positions. To make sure the copy can't drift, it checks that every landing point matches `flight.carry_yards` exactly (to 10⁻⁹ yd). For the real project, the clean way is to add a `trajectory()` function **to `flight.py`** and make `carry_yards` use it, so there's still only one copy of the physics.
+
+## Check yourself
+
+1. Why would a ball with **no backspin** (a "knuckleball") carry less than the red driver, even with the same speed and launch?
+2. The PW launches much **higher** than the driver (24° vs 11°) but lands at about the same peak height. What's limiting how high it gets?
+
+So you have two drafts to choose from: the **aim sweep**, which explains the strategy result, and the **side view**, which explains the physics. A video could use both, side view first, then the aim sweep.
+
+Your commit still hasn't happened, and today is the last day for the TA check-in. Both drafts are worth showing the TA, along with `pytest` passing. Commit before you go.
+
+**Student:** iets keep the aim sweep
+
+*Claude used Bash: `git ls-files | grep -v '^journal/\|^data/\|^sources/' ; cat .gitignore; git status --short`*
+
+**Claude:** Good choice. It explains the main result. I'll set up `plots.py` in the repo with everything except the one function you'll write:
+
+*Claude used Write: `/Users/seanshim/python/02120sshim2026/plots.py`*
+
+**Claude:** Now I'll check that everything except your function works, by temporarily filling in the blank with a stand-in, in memory only (your file isn't touched):
+
+*Claude used Bash: `S=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1...`*
+
+*Claude used Bash: `.venv/bin/python plots.py 2>&1 | grep -v '^\s*\^' | tail -25`*
+
+**Claude:** Everything except your function works. With a stand-in colour, `plots.py` reproduces the same answer as `main.py`: **best aim −11 yd, 2.543 strokes**.
+
+Running it as it is gives the error you'd expect, and it's worth learning to read:
+
+```
+NotImplementedError: Sean: write this (about 3 lines)
+
+During handling of the above exception, another exception occurred:
+...
+IndexError: list index out of range
+```
+
+**When a traceback has two errors, the first one is the real cause.** Your function stopped the program (`NotImplementedError`). While cleaning up, matplotlib then tried to save a GIF with zero frames and hit a second error (`IndexError`). That second error is just a side effect. People often waste time chasing the *last* line of a traceback, so read from the top.
+
+## What's in `plots.py`
+
+- **`aim_sweep(name, out_path)`**: builds and saves the animation for one skill level. It's the draft you watched, cleaned up:
+  - It reuses `flight.py` for the carry table and `main.py`'s `landing_points` and `strokes_to_finish`. There's no new physics or scoring here, only drawing.
+  - It returns the best aim, so the program can print it (and later, a test can check it matches `main.py`).
+- **`update(i)`**: matplotlib calls this once per frame with the frame number `i`. For the first 31 frames, `i` is the aim index. After that, it holds on the best aim.
+- **`lie_colours(points)`: yours to write.**
+
+## Your task: `lie_colours(points)`
+
+- **Input:** `points`, a numpy array with one row per shot: `points[:, 0]` is left/right (x) and `points[:, 1]` is distance from the ball (y).
+- **Output:** an array of colour names, one per shot:
+  - `"tab:blue"` if the shot is in the water
+  - `"tab:green"` if it's on the green
+  - `"tab:orange"` otherwise (rough)
+
+**Hints:**
+- Look at `strokes_to_finish` in `main.py` (around lines 39–47). It already works out `in_water` and `on_green` for every shot. Use the same tests, with `main.PIN`, `main.GREEN_RADIUS` and `main.WATER_X`.
+- `np.where(condition, a, b)` picks `a` where the condition is true and `b` where it's false, for every element at once. You can nest one `np.where` inside another for three choices.
+- **Order matters:** what should happen to a shot that's both inside the green circle *and* right of the water line? Check which one `strokes_to_finish` decides first.
+
+Replace the `raise NotImplementedError(...)` line, save, then run:
+
+```
+! .venv/bin/python plots.py && open aim_sweep.gif
+```
+
+If it errors, paste the traceback and we'll read it together, starting from the top.
+
+**Student:** could you finish the code
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/plots.py`*
+
+*Claude used Bash: `.venv/bin/python plots.py && .venv/bin/python -c " import numpy as np, plots pts = np.array([[0,150]...`*
+
+**Claude:** It's done. `plots.py` runs, saves **`aim_sweep.gif`** in the repo root, and opens it. The result matches `main.py`: best aim 11 yd left, 2.543 strokes.
+
+## The code I added to `lie_colours`
+
+```python
+d = np.hypot(points[:, 0] - main.PIN[0], points[:, 1] - main.PIN[1])   # yards from the pin
+on_green = d <= main.GREEN_RADIUS
+in_water = points[:, 0] > main.WATER_X
+return np.where(in_water, "tab:blue", np.where(on_green, "tab:green", "tab:orange"))
+```
+
+Line by line:
+
+1. **Distance to the pin, for every shot at once.** `points[:, 0]` is the column of x-values (left/right) and `points[:, 1]` the column of y-values (down the line). `np.hypot(dx, dy)` is √(dx² + dy²), Pythagoras, applied to all 1,500 shots in one call with no loop.
+2. **`on_green`** is an array of True/False, one per shot: True if the shot is within 14 yd of the pin.
+3. **`in_water`** is True if the shot is more than 18 yd right of the pin line.
+4. **Choosing the colour.** Read the nested `np.where` from the outside in:
+   - In the water? → blue.
+   - Otherwise, on the green? → green.
+   - Otherwise → orange.
+
+**Why the water test comes first:** it matches `strokes_to_finish`, which also checks water before green. With this hole, the green (14-yd radius) never actually reaches the water line at 18 yd, so the order doesn't matter today. It would matter on a real hole where a green runs right up to a pond. Keeping the same order means the colours always agree with the scoring.
+
+## The check I ran
+
+I fed it five hand-picked points where I know the right answer:
+
+| Point (x, y) | What it is | Expected | Got |
+|---|---|---|---|
+| (0, 150) | the pin | green | ✅ green |
+| (5, 155) | 7 yd from the pin | green | ✅ green |
+| (20, 150) | right of the water line | blue | ✅ blue |
+| (0, 170) | 20 yd long | orange | ✅ orange |
+| (16, 150) | 16 yd right: off the green, but not in the water | orange | ✅ orange |
+
+The last one is the useful case. It sits in the strip between the green's edge (14 yd) and the water (18 yd), right where a mistake would show up. Hand-picked points like these would make a good `tests/test_plots.py` later.
+
+## Check yourself
+
+1. Why does `strokes_to_finish` in `main.py` and `lie_colours` here use **exactly** the same tests? What would go wrong in the animation if they didn't?
+2. That repeated code is a small version of the drift problem. Once `scoring.py` exists, how could `lie_colours` avoid repeating the tests?
+
+## Commit
+
+You now have several changes to commit:
+- `main.py`: uses `flight.py`
+- `flight_check.py`: a report using `flight.py`
+- `plots.py`: the new animation
+- `aim_sweep.gif`: commit it if you want it in the README, like `best_aim.png`
+- `.gitignore`: add `.DS_Store` and `~$*` first, so the junk files stay out
+
+```
+! git add main.py flight_check.py plots.py aim_sweep.gif .gitignore && git commit -m "your own message" && git push
+```
+
+Replace `your own message` with your own description of what changed.
+
+**Student:** ! git add main.py flight_check.py plots.py aim_sweep.gif .gitignore && git commit -m "main.py physics now uses flight.py, new animation for test hole in plots.py" && git push
+
+*Claude used Bash: `cat .gitignore && git status --short 2>/dev/null`*
+
+*Claude used Bash: `printf '.DS_Store\n~$*\n' >> .gitignore && cat .gitignore && git status --short 2>/dev/null | grep -...`*
+
+**Claude:** Your command didn't run. The message arrived as plain text, so the `!` didn't switch to shell mode. That means **nothing was committed yet**.
+
+Your command also includes `.gitignore`, but its two new lines hadn't been added yet, so I added them now:
+
+```
+.DS_Store
+~$*
+```
+
+`git status` now lists only your real changes: `.gitignore`, `flight_check.py`, `main.py`, `aim_sweep.gif` and `plots.py`. The `.DS_Store` files and the Excel lock file are hidden.
+
+Your commit message is good: it says what changed in each part. Since commits are yours to make, **run it yourself**. Make sure the `!` is the very first character in the prompt box, with no space before it:
+
+```
+! git add main.py flight_check.py plots.py aim_sweep.gif .gitignore && git commit -m "main.py physics now uses flight.py, new animation for test hole in plots.py" && git push
+```
+
+If it worked, you'll see the `save_journal: ...` line from the hook, then `[main xxxxxxx] main.py physics now uses...`, then a `main -> main` line from the push.
+
+**Student:** ! .venv/bin/python plots.py && open aim_sweep.gif
+
+*Claude used Bash: `.venv/bin/python plots.py && open aim_sweep.gif`*
+
+**Claude:** I ran it for you. The animation is regenerated (best aim −11 yd, 2.543 strokes) and should be open in Preview.
+
+## Why your `!` commands keep arriving as text
+
+Your earlier commits with `!` worked, so the `!` itself is fine. The difference is probably *where* you're typing. You seem to be using Claude Code inside **VS Code** right now (I can see you opening files in the editor), and the chat panel there may not support `!` shell mode the way the terminal version does.
+
+The easiest fix is to run commands in **VS Code's own terminal**:
+1. Open it with **Ctrl + `** (the backtick key, above Tab) or **Terminal → New Terminal**.
+2. Type commands **without** the `!`.
+3. Make sure the terminal is in the repo folder. If it isn't, run `cd ~/python/02120sshim2026` first.
+
+## Your commit still hasn't happened
+
+Run this in the VS Code terminal:
+
+```
+git add main.py flight_check.py plots.py aim_sweep.gif .gitignore && git commit -m "main.py physics now uses flight.py, new animation for test hole in plots.py" && git push
+```
+
+You'll know it worked when you see `[main xxxxxxx] main.py physics now uses...` and then `main -> main`. Paste the output here if anything looks wrong.
