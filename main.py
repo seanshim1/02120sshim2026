@@ -5,25 +5,24 @@ water on the right. For each skill level, simulate thousands of shots with rando
 errors, score each landing spot with Broadie's strokes-to-finish data, and find the
 aim point that gives the lowest average score.
 
-Ball flight physics lives in flight.py.
+Ball flight physics lives in flight.py; scoring lives in scoring.py.
 
 Run:  python main.py      (needs numpy, pandas, matplotlib, openpyxl)
 Data: data/golf_project_data.xlsx (run from the repo root).
 """
 import math
 import numpy as np
-import pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import flight
-
-DATA = "data/golf_project_data.xlsx"
+import scoring
 
 # ---- the test hole (yards; x = left/right, y = down the line from the ball) ----
 PIN = np.array([0.0, 150.0])
 GREEN_RADIUS = 14.0                                  # round green around the pin
 WATER_X = 18.0                                       # water everywhere right of this line
+HOLE = {"pin": PIN, "green_radius": GREEN_RADIUS, "water_x": WATER_X}
 SHOTS = 4000
 
 # Shot errors by skill. Direction spread (degrees) is Broadie (2008) Table 1 for tee
@@ -31,21 +30,6 @@ SHOTS = 4000
 # guess for this draft; the real model should derive it from the data.
 SKILLS = {"Tour pro": (4.0, 0.03), "Low amateur (70-83)": (5.4, 0.045),
           "Mid amateur (84-97)": (6.4, 0.055), "High amateur (97-120)": (8.1, 0.07)}
-
-strokes = pd.read_excel(DATA, sheet_name="broadie_strokes")
-putts = pd.read_excel(DATA, sheet_name="putting_pga")
-
-
-def strokes_to_finish(points):
-    """Average strokes to hole out from each landing point (water costs a penalty)."""
-    d = np.hypot(*(points - PIN).T)                  # yards from the pin
-    on_green = d <= GREEN_RADIUS
-    in_water = points[:, 0] > WATER_X
-    rough = np.interp(d, strokes.distance_yards, strokes.rough)
-    green = np.interp(d * 3, putts.distance_feet, putts.avg_putts)
-    drop = np.interp(np.hypot(WATER_X - PIN[0], points[:, 1] - PIN[1]), strokes.distance_yards, strokes.rough)
-    return np.where(in_water, 1 + drop, np.where(on_green, green, rough))
-
 
 def landing_points(aim_x, dir_sd, speed_sd, rng, carry_of_speed, base_speed):
     """Random shots aimed at (aim_x, pin distance): errors in direction and ball speed."""
@@ -81,7 +65,7 @@ def main():
         means = []
         for a in aims:
             rng = np.random.default_rng(1)           # same random shots for every aim: a fair comparison
-            means.append(strokes_to_finish(landing_points(a, dir_sd, speed_sd, rng, carry_of_speed, base_speed)).mean())
+            means.append(scoring.strokes_to_finish(landing_points(a, dir_sd, speed_sd, rng, carry_of_speed, base_speed), HOLE).mean())
         means = np.array(means)
         i, flag = means.argmin(), means[aims == 0][0]
         best[name] = aims[i]

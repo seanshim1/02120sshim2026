@@ -68,3 +68,6 @@
 {"type":"custom-title","sessionId":"2917cbaa-616d-4367-bedb-a04481851a31","customTitle":"To-Do Nov 12"}
 {"type":"custom-title","customTitle":"To-Do Nov 12","sessionId":"2917cbaa-616d-4367-bedb-a04481851a31"}
 {"type":"agent-name","agentName":"To-Do Nov 12","sessionId":"2917cbaa-616d-4367-bedb-a04481851a31"}
+{"type":"tools-used","tools":["Bash"],"sessionId":"2917cbaa-616d-4367-bedb-a04481851a31"}
+{"type":"mode","mode":"normal","sessionId":"2917cbaa-616d-4367-bedb-a04481851a31"}
+{"type":"cost-state","sessionId":"2917cbaa-616d-4367-bedb-a04481851a31","totalCostUSD":0,"totalAPIDuration":0,"totalAPIDurationWithoutRetries":0,"totalToolDuration":0,"totalLinesAdded":0,"totalLinesRemoved":0,"totalDuration":39947,"startTime":1794702820091,"modelUsage":{},"hasUnknownModelCost":false}

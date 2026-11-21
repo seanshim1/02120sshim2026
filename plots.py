@@ -14,17 +14,16 @@ import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation, PillowWriter
 import flight
 import main
+import scoring
 
 SHOW = 1500                      # landing spots drawn per frame (the curve uses all of them)
 HOLD = 12                        # extra frames at the end, showing the best aim
 
 
-def lie_colours(points):
+def lie_colours(points, hole):
     """Colour for each landing point: "tab:blue" in the water, "tab:green" on the green,
-    "tab:orange" anywhere else (rough). Use the same rules as main.strokes_to_finish."""
-    d = np.hypot(points[:, 0] - main.PIN[0], points[:, 1] - main.PIN[1])   # yards from the pin
-    on_green = d <= main.GREEN_RADIUS
-    in_water = points[:, 0] > main.WATER_X
+    "tab:orange" anywhere else (rough). Uses scoring.lies, so colours always match the scoring."""
+    _, on_green, in_water = scoring.lies(points, hole)
     return np.where(in_water, "tab:blue", np.where(on_green, "tab:green", "tab:orange"))
 
 
@@ -42,7 +41,7 @@ def aim_sweep(name, out_path):
     for a in aims:
         p = main.landing_points(a, dir_sd, speed_sd, np.random.default_rng(1), carry_of_speed, base_speed)
         clouds.append(p)
-        means.append(main.strokes_to_finish(p).mean())
+        means.append(scoring.strokes_to_finish(p, main.HOLE).mean())
     means = np.array(means)
     best = means.argmin()
     flag = means[aims == 0][0]
@@ -72,7 +71,7 @@ def aim_sweep(name, out_path):
         k = i if i < len(aims) else best             # after the sweep, jump back to the best aim
         p = clouds[k][:SHOW]
         dots.set_offsets(p)
-        dots.set_color(lie_colours(p))
+        dots.set_color(lie_colours(p, main.HOLE))
         aim_mark.set_data([aims[k]], [main.PIN[1]])
         curve.set_data(aims[:done + 1], means[:done + 1])
         now.set_data([aims[k]], [means[k]])

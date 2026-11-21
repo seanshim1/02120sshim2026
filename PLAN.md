@@ -12,8 +12,10 @@ Today's date when this was written: Thu Oct 29, 2026.
 - `main.py`: one 150-yd approach to a round green with water on the right. Monte Carlo over aim points with common random numbers, scored with Broadie's rough and putting tables. The best aim moves left as skill drops (1 → 11 yd).
 - Feasibility test for the first reproduction: a circular-normal pro dispersion matched to Broadie (2008) Table 2 from 125 yd (median miss 5.4%, 85% greens) averages 2.870 strokes. Broadie (2012) Table 9 says 2.865.
 
+**Update (Nov 13):** the physics is now its own tested module (`flight.py`, 3 tests), and `plots.py` animates the aim sweep. Known issue found while choosing test tolerances: 7-iron to PW start above the patent table's spin-ratio range (0.284), so `np.interp` clamps the coefficients; the 3-wood is 8.7 yd long for a reason not yet found.
+
 **Not yet**
-- Tests
+- Tests for scoring, shots and the optimizer
 - Sidespin and fade/draw
 - Wind
 - Air density and elevation
@@ -37,9 +39,13 @@ Each phase ends with its checks passing. Every session follows the same loop: te
 - [ ] **Sean:** submit the repo link on Canvas
 - [ ] Optional: project office hours on Oct 30
 
-### Phase 1: Reproduce Broadie, then the skill groups (Oct 31 – Nov 6)
+### Phase 1: Reproduce Broadie, then the skill groups (started late: Nov 10 – ~Nov 16)
 Goal: the smallest model that matches a published result, with tests.
 1. Split the prototype into small modules: `flight.py`, `shots.py`, `scoring.py`, `optimize.py`. Add `pytest` tests for checks 1 and 2.
+   - [x] `flight.py` + `tests/test_flight.py` (no-air formula, driver vs Trackman with a 2-yd tolerance, 9-iron lookup round trip). `main.py` and `flight_check.py` now import it, so there is one copy of the physics. (Nov 10–13)
+   - [x] `plots.py`: aim-sweep animation (`aim_sweep.gif`) for the demo and the video. (Nov 13)
+   - [ ] `scoring.py` (hole passed in as an argument), then `shots.py`, then `optimize.py`
+   - [ ] Optional: a `trajectory()` function in `flight.py` (needed for a side-view flight animation without a second copy of the physics)
 2. **Reproduction R1: Broadie's baseline is self-consistent.** Fit pro approach dispersion to Broadie (2008) Table 2 (Pro1 from the fairway, 100–150 yd: 85% greens, 5.4% median remaining distance).
    - Show that 1 + E[strokes to finish after the shot] reproduces Broadie (2012) Table 9 at 100, 125 and 150 yd.
    - State the assumption about green size and test how sensitive the result is to it.
