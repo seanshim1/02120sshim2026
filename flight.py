@@ -1,6 +1,11 @@
-"""Ball flight physics: how far does a shot carry?
+"""Ball flight physics: where does a shot land?
 
-2-D flight (down the line and up) with gravity, drag and backspin lift.
+3-D flight with gravity, drag and spin lift, in metres internally:
+x = right of the target line, y = down the line, z = up.
+  - Drag pushes against the ball's velocity RELATIVE TO THE AIR (so wind matters).
+  - Lift is perpendicular to both the spin axis and that relative velocity. With pure
+    backspin the axis points along x and lift is straight up; tilting the axis makes part of
+    the lift push sideways, which curves the ball (a fade or a draw).
 Drag and lift coefficients come from US Patent 6,729,976, looked up by spin ratio.
 Knows nothing about holes or scoring.
 
@@ -21,25 +26,54 @@ SR, CL, CD = aero.index.to_numpy(), aero.lift_coefficient.to_numpy(), aero.drag_
 clubs = pd.read_excel(DATA, sheet_name="tour_clubs_2019").set_index("club")
 
 
-def carry_yards(speed_mph, launch_deg, rpm, air=True, dt=0.002):
-    """Step the ball through the air (gravity, drag, backspin lift); return carry in yards."""
+def trajectory(speed_mph, launch_deg, rpm, tilt_deg=0.0, wind_mph=(0.0, 0.0), air=True, dt=0.002):
+    """Step the ball through the air; return its path as three arrays in yards:
+    right of the line, down the line, and height. The last point is where it lands.
+
+    tilt_deg: spin-axis tilt. Positive tilts the lift to the right, so the ball curves right
+              (a fade for a right-handed golfer); negative curves left (a draw).
+    wind_mph: (right, forward) wind velocity. (5, 0) blows left-to-right at 5 mph;
+              (0, -10) is a 10 mph headwind. Same wind at every height (an assumption).
+    """
     v = speed_mph * MPH
-    vx, vy = v * math.cos(math.radians(launch_deg)), v * math.sin(math.radians(launch_deg))
-    x = y = 0.0
+    launch = math.radians(launch_deg)
+    vx, vy, vz = 0.0, v * math.cos(launch), v * math.sin(launch)
+    x = y = z = 0.0
+    wx, wy = wind_mph[0] * MPH, wind_mph[1] * MPH
+    tilt = math.radians(tilt_deg)
+    kx, kz = math.cos(tilt), -math.sin(tilt)         # unit spin axis (kx, 0, kz)
     w = rpm * 2 * math.pi / 60
-    while y >= 0:
-        s = math.hypot(vx, vy)
-        ax, ay = 0.0, -G
+    path = [(x, y, z)]
+    while z >= 0:
+        ax, ay, az = 0.0, 0.0, -G
         if air:
+            ux, uy, uz = vx - wx, vy - wy, vz        # velocity relative to the air
+            s = math.sqrt(ux * ux + uy * uy + uz * uz)
             sr = w * DIAM / 2 / s
             cl, cd = np.interp(sr, SR, CL), np.interp(sr, SR, CD)
-            q = 0.5 * RHO * AREA * s * s / MASS
-            ax += -q * (cd * vx + cl * vy) / s
-            ay += q * (cl * vx - cd * vy) / s
-        vx, vy = vx + ax * dt, vy + ay * dt
-        x, y = x + vx * dt, y + vy * dt
+            q = 0.5 * RHO * AREA * s * s / MASS      # (force per unit coefficient) / mass
+            # lift direction: spin axis x relative velocity = (-kz*uy, kz*ux - kx*uz, kx*uy)
+            lx, ly, lz = -kz * uy, kz * ux - kx * uz, kx * uy
+            n = math.sqrt(lx * lx + ly * ly + lz * lz)
+            ax += q * (cl * lx / n - cd * ux / s)
+            ay += q * (cl * ly / n - cd * uy / s)
+            az += q * (cl * lz / n - cd * uz / s)
+        vx, vy, vz = vx + ax * dt, vy + ay * dt, vz + az * dt
+        x, y, z = x + vx * dt, y + vy * dt, z + vz * dt
         w *= 1 - 0.04 * dt                           # spin decays about 4% per second
-    return x / YD
+        path.append((x, y, z))
+    return np.array(path).T / YD
+
+
+def landing(speed_mph, launch_deg, rpm, tilt_deg=0.0, wind_mph=(0.0, 0.0), air=True, dt=0.002):
+    """Where the ball lands: (yards right, yards forward). The last point of trajectory()."""
+    xs, ys, _ = trajectory(speed_mph, launch_deg, rpm, tilt_deg, wind_mph, air, dt)
+    return xs[-1], ys[-1]
+
+
+def carry_yards(speed_mph, launch_deg, rpm, air=True, dt=0.002):
+    """Carry (yards down the line) of a straight shot in still air."""
+    return landing(speed_mph, launch_deg, rpm, air=air, dt=dt)[1]
 
 
 def carry_curve(launch_deg, rpm, speeds):

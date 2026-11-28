@@ -4671,3 +4671,107 @@ It passes if (1) is at least 3× steadier than (2).
 **Why that matters:** the best aim is chosen by comparing nearby aims. If luck could make aim −6 look better than −5, the "best aim" would partly be chance. With shared shots, the only thing that differs between the two aims is the aim itself, like testing two targets with the exact same set of swings.
 
 So "we *have* to" is a bit strong. Without it the program still runs, but it would need far more shots to get an equally reliable best aim. The test confirms that the trick works and makes sure nobody removes it by accident.
+
+**Student:** ok i pushed, let's start phase 2
+
+*Claude used Bash: `git fetch -q 2>/dev/null; git status -sb 2>/dev/null | head -2; git log --oneline -1 2>/dev/null; ca...`*
+
+*Claude used Bash: `SP=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff...`*
+
+**Claude:** Now the 3-D physics:
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/flight.py`* (x2)
+
+*Claude used Bash: `SP=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff...`*
+
+*Claude used Bash: `.venv/bin/python -c " import flight n = flight.clubs.loc['9 Iron']; d = flight.clubs.loc['Driver'] n...`*
+
+*Claude used Bash: `cat tests/test_flight.py`*
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' p = 'tests/test_flight.py'; s = open(p).read() s = s.replace('No-air form...`*
+
+**Claude:** All **23 tests pass**. I also planted a sign bug in the sideways-lift formula, and the tilt test caught it. I'll record this in PLAN.md:
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' p = 'PLAN.md'; s = open(p).read() old = " - Air density goes down as temp...`*
+
+**Claude:** Phase 2, step 1 is done for **fade/draw and wind**. All 23 tests pass.
+
+## What changed in [flight.py](flight.py)
+The physics is now **3-D**: x is right, y is down the line, z is up. There's one new function:
+```python
+flight.landing(speed_mph, launch_deg, rpm, tilt_deg=0, wind_mph=(0, 0))
+→ (yards right, yards forward)
+```
+`carry_yards` now just calls `landing`, so there's **still one copy of the physics**.
+
+## The two physics ideas
+1. **Wind works through the *relative* velocity.**
+   - Drag and lift depend on how fast the ball moves *through the air*: `ball velocity − wind velocity`.
+   - In a headwind, the air rushes past faster, so drag grows. Drag goes with the **square** of that speed, which is why a headwind hurts more than a tailwind helps.
+2. **Tilting the spin axis curves the ball.**
+   - Lift always points at right angles to both the spin axis and the ball's motion (a *cross product*).
+   - Pure backspin has its axis pointing sideways, so lift points straight up.
+   - Tilt the axis 10° and part of the lift points sideways, so the ball curves (a fade or a draw).
+
+## Checks
+| Check | Result |
+|---|---|
+| **No tilt, no wind → exactly the old 2-D model** (the required check) | matches to 6×10⁻¹⁴ yd; main.py and flight_check output identical ✓ |
+| Air turned off → wind has no effect (hand-solvable) | identical landing ✓ |
+| 10 mph crosswind | 10.2 yd drift downwind, mirror-symmetric ✓ |
+| Headwind vs tailwind (10 mph) | −12.7 vs +8.5 yd: headwind hurts more ✓ |
+| 10° tilt | 10.5 yd curve right; −10° is the mirror image ✓ |
+| Planted sign bug | caught ✓ |
+
+## Commit
+```
+git add flight.py tests/test_flight.py PLAN.md
+git commit -m "your message"
+git push
+```
+
+## What's next
+- **Air density:** thinner air on hot days or at lower pressure means less drag *and* less lift. It's a small addition to `landing` plus a density formula, with the check "warmer or lower pressure → thinner air".
+- **Connecting it to the shots and the app:** wind and fade/draw exist in the physics now, but `shots.py`, the optimizer and the app don't use them yet. PLAN.md's goal is sliders for **wind** and **fade/draw**, and the sub-question 2 check that a crosswind or fade shifts the best aim by about the amount of curve.
+
+Shall I do air density next, or connect wind and fade/draw to the app first? The app is what shows on Dec 1.
+
+**Student:** is there a good way to visualize what we just built?
+
+**Claude:** Yes. The clearest picture is the **ball's flight path** for a few conditions, seen from **above** (where it curves) and from the **side** (how high and how far it goes). To draw that I need the path, not just the landing spot. PLAN.md already lists an optional `trajectory()` for this. I'll add it as the single core of the physics, with `landing()` reading the last point of the path, so there's still one copy of the physics.
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' p = 'flight.py'; s = open(p).read() old_head = '''def landing(speed_mph, ...`*
+
+**Claude:** Still identical: same `main.py` output, and all 23 tests pass. Now the figure, which goes in [plots.py](plots.py) with the others:
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' p = 'plots.py'; s = open(p).read() old_main = '\n\nif __name__ == "__main...`*
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/figures/flight_paths.png`*
+
+**Claude:** It's saved at **[figures/flight_paths.png](figures/flight_paths.png)** and should be open now. The function `plots.flight_paths` draws it from `flight.trajectory`, and `python plots.py` remakes it along with the other figures.
+
+## How to read it
+**Top row: side view** (height against distance). **Bottom row: from above** (how far right or left of the target line). Left column is wind; right column is spin tilt.
+
+**Wind (left):**
+- **Crosswind (blue):** from the side it matches still air, but from above it **drifts 10.2 yd right**. The drift grows the longer the ball is in the air, which is why the curve bends more near the end.
+- **Headwind (orange):** the ball **climbs higher** (30 vs 27 yd), then **drops steeply short** (137 yd). The faster airflow increases lift as well as drag, so the ball "balloons". Golfers know this effect, and our model reproduces it without being told to.
+- **Tailwind (green):** a lower, flatter flight that runs out to 158 yd. Less airflow means less lift and less drag.
+
+**Spin tilt (right):**
+- **Fade (+10°, blue) and draw (−10°, orange)** curve 10.5 yd right and left, as exact mirror images.
+- From the side, the two lines lie **on top of each other**, just under the straight shot. Tilting moves a bit of the lift sideways, so the ball flies a touch lower and lands 0.9 yd shorter. (You only see orange because it's drawn over blue.)
+
+The curves bend **gradually**, not in a straight line at an angle. That's the difference between a *curving* shot (fade, draw, wind) and a shot that simply *starts* off line (the direction error in `shots.py`).
+
+## Code change
+`flight.trajectory()` is now the core of the physics and returns the whole path. `landing()` takes its last point, and `carry_yards()` uses `landing()`. There's still one copy of the physics, and `main.py`'s output and all 23 tests are unchanged.
+
+## Commit (this together with the 3-D work)
+```
+git add flight.py plots.py tests/test_flight.py PLAN.md figures/flight_paths.png
+git commit -m "your message"
+git push
+```
+
+**Next:** air density, or connecting wind and fade/draw to the app?

@@ -8,13 +8,16 @@ instead of flickering.
 bk_shot_model: a diagram of the Broadie & Ko shot model (how direction and distance
 errors decide where a shot lands).
 
-Run:  python plots.py      (from the repo root; writes figures/aim_sweep.gif and figures/bk_shot_model.png)
+flight_paths: 3-D flight paths (side view and from above) with wind and fade/draw.
+
+Run:  python plots.py      (from the repo root; writes everything in figures/)
 """
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation, PillowWriter
+import flight
 import main
 import optimize
 import scoring
@@ -134,8 +137,44 @@ def bk_shot_model(out_path, distance=125):
     plt.close(fig)
 
 
+def flight_paths(out_path, speed_mph=106.4):
+    """Flight paths of a 150-yd 9-iron from above and from the side: wind on the left,
+    spin-axis tilt (fade/draw) on the right. Built from flight.trajectory."""
+    ink, blue, orange, aqua = "#0b0b0b", "#2a78d6", "#eb6834", "#1baf7a"
+    nine = flight.clubs.loc["9 Iron"]
+    columns = [("Wind (10 mph)", [("still air", {}, ink),
+                                  ("crosswind, blowing right", {"wind_mph": (10, 0)}, blue),
+                                  ("headwind", {"wind_mph": (0, -10)}, orange),
+                                  ("tailwind", {"wind_mph": (0, 10)}, aqua)]),
+               ("Spin-axis tilt", [("straight (no tilt)", {}, ink),
+                                   ("fade: tilt +10°", {"tilt_deg": 10}, blue),
+                                   ("draw: tilt −10°", {"tilt_deg": -10}, orange)])]
+    fig, axs = plt.subplots(2, 2, figsize=(13, 7.5), sharex=True,
+                            gridspec_kw={"height_ratios": [1, 1.1]})
+    for col, (title, cases) in enumerate(columns):
+        side, top = axs[0, col], axs[1, col]
+        for label, kwargs, colour in cases:
+            x, y, z = flight.trajectory(speed_mph, nine.launch_angle_deg, nine.spin_rate_rpm, **kwargs)
+            side.plot(y, z, color=colour, lw=2)
+            top.plot(y, x, color=colour, lw=2, label=f"{label}: lands {x[-1]:+.1f} right, {y[-1]:.1f} out")
+            top.plot(y[-1], x[-1], "o", color=colour, ms=6)
+        side.set(title=f"{title}: side view", ylabel="height (yards)", ylim=(0, None))
+        top.set(title=f"{title}: from above", xlabel="yards down the line",
+                ylabel="yards right of the line", ylim=(14, -14))      # right is below the line,
+        top.axhline(0, color="#8a8984", lw=0.8, ls=":")                 # as seen walking forward
+        top.legend(fontsize=8, loc="lower left")
+        for ax in (side, top):
+            ax.grid(color="#e4e3df", lw=0.6)
+    fig.suptitle(f"3-D ball flight: a {speed_mph} mph 9-iron (150 yd in still air)", fontsize=12)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=110)
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     bk_shot_model("figures/bk_shot_model.png")
+    flight_paths("figures/flight_paths.png")
+    print("Saved figures/flight_paths.png")
     print("Saved figures/bk_shot_model.png")
     best_aim, best_mean = aim_sweep("High amateur (97-120)", "figures/aim_sweep.gif")
     print(f"Saved figures/aim_sweep.gif (best aim {best_aim:+.0f} yd, {best_mean:.3f} strokes)")

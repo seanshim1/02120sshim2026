@@ -71,6 +71,8 @@ Goal: the smallest model that matches a published result, with tests.
      - With no wind and an untilted spin axis, it must match the 2-D model exactly.
      - A crosswind's drift must come out in the right direction.
      - Air density goes down as temperature rises and as pressure falls.
+   - [x] **Tilt + wind done (Nov 28):** `flight.landing()` is 3-D (x right, y forward, z up); `carry_yards` is now a wrapper, so there is still one copy of the physics. No tilt/no wind matches the old 2-D carries to 6e-14 yd, and main.py / flight_check.py output is identical. 9-iron (150 yd): 10 mph crosswind → 10.2 yd drift; 10 mph head/tail → −12.7/+8.5 yd; 10° tilt → 10.5 yd curve. 5 new tests (incl. wind has no effect with air off). Assumption: same wind at every height.
+   - [ ] Air density (temperature, pressure, humidity) — next.
 2. Run all shots at once with numpy arrays, with no Python loop per shot. Target: 4,000 shots × 30 aims in a few seconds.
 3. Aerodynamics at high spin: compare the patent table, its extrapolation, and a second published source (see the data plan). Re-check the short-iron carries.
 4. Second flight check: the patent's Table 5 flight distance, time of flight and landing angle (`aero_flight_check` sheet).
