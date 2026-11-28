@@ -1,12 +1,13 @@
-"""First draft: where should a golfer aim an approach shot next to water?
+"""Main script: where should a golfer aim an approach shot next to water?
 
-Smallest version from the proposal. One 150-yard approach shot to a round green with
+The test hole from the proposal. One 150-yard approach shot to a round green with
 water on the right. For each skill level, simulate thousands of shots with random
 errors, score each landing spot with Broadie's strokes-to-finish data, and find the
 aim point that gives the lowest average score.
 
 Ball flight lives in flight.py, random shots in shots.py, scoring in scoring.py, and the
-search over aim points in optimize.py. This file runs the checks and draws the figure.
+search over aim points in optimize.py. This file runs the checks, prints the best aim
+for each skill level, and saves figures/best_aim.png.
 
 Run:  python main.py      (needs numpy, pandas, matplotlib, openpyxl)
 Data: data/golf_project_data.xlsx (run from the repo root).
@@ -77,8 +78,8 @@ def main():
     ax2.set_title(f"{name}: landing spots")
     ax2.legend(fontsize=8, loc="upper left")
     fig.tight_layout()
-    fig.savefig("best_aim.png", dpi=130)
-    print("\nSaved figure: best_aim.png")
+    fig.savefig("figures/best_aim.png", dpi=130)
+    print("\nSaved figure: figures/best_aim.png")
 
 
 if __name__ == "__main__":

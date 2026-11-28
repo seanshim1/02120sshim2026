@@ -1,4 +1,4 @@
-"""Web app, first version: where should a golfer aim a 150-yd approach next to water?
+"""Web app (live at https://golf-aim.streamlit.app/): where should a golfer aim a 150-yd approach next to water?
 
 Pick a skill level and an aim point. The app simulates the shots, scores them, and shows
 the best aim and how much aiming at the flag costs. All the science comes from the other
@@ -67,5 +67,6 @@ st.pyplot(fig)
 
 st.caption("Model notes: ball flight from flight.py (drag and backspin lift, 9-iron launch and spin). "
            "Scoring uses PGA Tour strokes-to-finish tables (Broadie 2012) for every skill level, "
-           "which is an assumption for amateurs. The speed spread for each skill level is still a "
-           "placeholder, not yet calibrated to Broadie (2008).")
+           "which is an assumption for amateurs. Each skill level's overall accuracy matches Broadie "
+           "(2008) Table 2 (median miss from 100-150 yd); the miss pattern is assumed round, because "
+           "no published data gives its shape at this distance.")

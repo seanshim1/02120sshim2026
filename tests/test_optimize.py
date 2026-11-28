@@ -1,3 +1,7 @@
+"""Tests for optimize.py: behaviour the best aim must show.
+
+No water -> aim at the centre; water on one side -> aim moves away as scatter grows.
+"""
 import numpy as np
 import main
 import optimize
@@ -20,12 +24,14 @@ def test_no_water_aims_at_centre():
 
 
 def test_aim_moves_away_from_water_as_scatter_grows():
-    # Water on the right: every skill level should aim left (negative), and a wider
-    # dispersion should never aim closer to the water than a tighter one.
+    # Water on the right: no skill level should aim toward it (right of the pin), a wider
+    # dispersion should never aim closer to the water than a tighter one, and the widest
+    # should aim strictly further left than the tightest. (A tour pro may aim straight at
+    # the flag: their sideways spread is ~7 yd and the water is 18 yd away.)
     bests = []
     for name in SKILLS:
         _, means = optimize.sweep(main.AIMS, name, main.HOLE)
         bests.append(optimize.best_aim(main.AIMS, means)[0])
-    assert all(b < 0 for b in bests), bests
+    assert all(b <= 0 for b in bests), bests
     assert all(np.diff(bests) <= 0), bests
     assert bests[-1] < bests[0], bests

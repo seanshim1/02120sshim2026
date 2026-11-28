@@ -8,11 +8,12 @@ import scoring
 import shots
 
 
-def sweep(aims, skill, hole, seed=1):
+def sweep(aims, skill, hole, ratio=None, seed=1):
     """Landing points and average strokes to finish at each aim in `aims` (yards left/right
-    of the pin), for one skill level in shots.SKILLS on `hole`."""
-    dir_sd, speed_sd = shots.SKILLS[skill]
+    of the pin), for one skill level in shots.SKILLS on `hole`. `ratio` is the miss shape
+    (depth / width); None uses shots.DEFAULT_RATIO."""
     pin_y = hole["pin"][1]
+    dir_sd, speed_sd = shots.calibrate(skill, pin_y, ratio)
     carry_of_speed, base_speed = shots.nine_iron(pin_y)
     clouds = [shots.landing_points(a, pin_y, dir_sd, speed_sd, np.random.default_rng(seed),
                                    carry_of_speed, base_speed) for a in aims]
