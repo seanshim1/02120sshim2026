@@ -3075,3 +3075,110 @@ After the push, `git status` should show nothing to commit, apart from any journ
 Two things are left for tonight's checkpoint 3 (due 11:59 pm):
 - **The live app was due today and hasn't been started.** Tell me how much time you have. With an hour or two, a bare-bones version is possible: the test hole, a skill slider, and the best aim. Otherwise, write down in the journal that it's moving to the next phase.
 - **The quiz from earlier is still open.** Why does test 2 avoid interpolation while test 3 uses it? Where does a ball landing at (30, 300) drop? Which line would you break to make only test 3 fail?
+
+**Student:** did we have a live web before the push on the 20th
+
+*Claude used Bash: `git log --format='%h %ad %s' --date=format:'%b %d %H:%M' -5 2>/dev/null; git status -sb 2>/dev/null ...`*
+
+**Claude:** **No.** There was no live web app before the Nov 20 push, and there still isn't one. I checked:
+
+- No app file has ever been committed. The repo has only `main.py`, `flight.py`, `scoring.py`, `plots.py`, `flight_check.py` and the tests.
+- `requirements.txt` has no web framework (no Streamlit, Flask, Dash or similar).
+- No session in this project has deployed anything.
+
+What you *did* have to show was the scripts, the 6 passing tests, and two outputs you can only view on your own machine: `aim_sweep.gif` and `best_aim.png`.
+
+On the good side, your commit `5a52d56` went in at **Nov 20, 23:42**, 17 minutes before the deadline. It's pushed, so the scoring module and its tests count for checkpoint 3.
+
+## What to do about the missing app
+1. **Say so in the journal.** For example: the app slipped past checkpoint 3 because Phase 1 started late, plus what the plan is now. Graders tend to treat an honest, specific note better than silence.
+2. **Build it next, and keep it small.** We have 9 days to Dec 1, when the final app, code, README and video are due. The smallest useful version is:
+   - the test hole
+   - a skill-level dropdown
+   - the landing cloud, the curve of expected strokes against aim, and the best aim
+   - the same numbers as `main.py`, which is how we check it
+
+   That's mostly wiring up code we already have.
+3. **Check how the course wants it deployed** before we pick a framework. PLAN.md says "the course will show how". Do you know what they recommended (Streamlit Community Cloud, Render, something else)? That decides how we structure it.
+
+Tell me the deployment method, and whether you want the app now or `optimize.py` first. The app will need a `best_aim()` function either way, so `optimize.py` is a natural first step and only a small one.
+
+**Student:** Nothing to submit. We collect your project repository automatically at 11:59 pm today, so commit and push before then. If you have not yet set up your build journal, open Claude Code in your project folder and ask it to follow the setup at https://phcompeau.github.io/ProgrammingforScientists2026Undergrad/project/journal/Links to an external site.. The first version of your app must also be live on the web by today.
+
+This was for checkpoint 3. Lets make our first app version right now
+
+*Claude used ToolSearch*
+
+*Claude used WebFetch* (x3)
+
+*Claude used Bash: `gh api repos/phcompeau/ProgrammingforScientists2026Undergrad/git/trees/HEAD?recursive=1 --jq '.tree[...`*
+
+*Claude used Bash: `gh api 'repos/phcompeau/ProgrammingforScientists2026Undergrad/git/trees/HEAD?recursive=1' --jq '.tre...`*
+
+**Claude:** I'm checking which hosting the course uses before we write the app, so we don't build for the wrong platform.
+
+*Claude used Bash: `gh api 'repos/phcompeau/ProgrammingforScientists2026Undergrad/git/trees/HEAD?recursive=1' --jq '.tre...`*
+
+*Claude used Bash: `curl -s 'https://api.github.com/repos/phcompeau/ProgrammingforScientists2026Undergrad/git/trees/HEAD...`*
+
+*Claude used Bash: `cd /Users/seanshim/python/02120sshim2026; curl -s 'https://api.github.com/repos/phcompeau/Programmin...`* (x2)
+
+*Claude used WebFetch*
+
+*Claude used Bash: `cat requirements.txt && .venv/bin/python -m pip install -q streamlit 2>&1 | tail -3; .venv/bin/pytho...`*
+
+**Claude:** Streamlit is installed. Now the app. It reuses the existing modules, so there's no new physics or scoring code in it.
+
+*Claude used Write: `/Users/seanshim/python/02120sshim2026/app.py`*
+
+**Claude:** Now the check. The app's numbers must match `main.py` exactly: High amateur 11 yd left at 2.543, and Tour pro 1 yd left at 2.047.
+
+*Claude used Bash: `.venv/bin/python -c " from streamlit.testing.v1 import AppTest at = AppTest.from_file('app.py', defa...`*
+
+*Claude used Bash: `echo streamlit >> requirements.txt && cat requirements.txt && git ls-files data/golf_project_data.xl...`*
+
+*Claude used Bash: `.venv/bin/streamlit run app.py --server.headless true --server.port 8501`*
+
+*Claude used Bash: `for i in $(seq 1 20); do curl -s -o /dev/null -w '%{http_code}' http://localhost:8501/_stcore/health...`*
+
+**Claude:** The first app version works on your machine and should now be open in your browser at **http://localhost:8501**. Its numbers match `main.py` for the two skill levels I checked. It isn't on the web yet: that needs your commit and push, then about 5 minutes on Streamlit's site, steps 1 and 2 below.
+
+## What the app shows
+- A **dropdown** for the skill level and a **slider** for your aim, from 20 yd left to 10 yd right.
+- Three numbers: the best aim, the strokes at your aim (and how many more that is than the best), and the cost of aiming at the flag.
+- The landing cloud on the hole (coloured by lie), and the curve of expected strokes against aim, with your aim and the best aim marked.
+
+## How [app.py](app.py) works
+It contains **no new science**. It only connects the modules we already tested to a web page.
+
+- **`nine_iron_carry()`** is the same setup as `main.py`: a table of carry against speed, and the speed that carries 150 yd.
+- **`sweep(name)`** runs every aim for one skill level, using `main.landing_points` and `scoring.strokes_to_finish`. It resets the random seed to 1 for every aim (common random numbers).
+- **`@st.cache_data`**: Streamlit **re-runs the whole file from top to bottom every time you touch a widget**. Without the cache, every move of the slider would re-run all 31 aims × 4,000 shots. With it, each skill level is computed once, and moving the slider just looks up the saved results.
+- The colours come from `plots.lie_colours`, so they come from the same `scoring.lies` as the scores.
+
+**The check I ran:** I drove the app headless with Streamlit's `AppTest` and compared it with `main.py`:
+- High amateur: 11 yd left, flag costs 0.061 (both match).
+- Tour pro: 1 yd left, flag costs 0.007 (both match).
+
+## Getting it live (you need to do this part)
+1. **Commit and push** from the VS Code terminal, with your own message:
+   ```
+   git add app.py requirements.txt
+   git commit -m "<your message>"
+   git push
+   ```
+2. **Deploy:**
+   - Go to **share.streamlit.io** and sign in with GitHub.
+   - Choose **Create app** → *Deploy a public app from GitHub*.
+   - Set the repo to `seanshim1/02120sshim2026`, the branch to `main`, and the main file to `app.py`.
+   - Under *Advanced settings*, pick **Python 3.12**. Your laptop has 3.14, which the cloud may not offer yet.
+3. **The private-repo issue:** because your repo is private, Streamlit will ask for permission to read private repos. The app may also start out **private**. In the app's *Share* settings, make it **public**, then open the link in a private/incognito window to confirm a stranger can see it. Once it works, add the URL to your README and PLAN.md.
+
+If the deploy log shows an error, paste it here and we'll read it together. The first error is usually the cause.
+
+## Quiz
+1. If I deleted both `@st.cache_data` lines, would the app's *numbers* change? What *would* change?
+2. The app imports `main`, but `main.main()` (which prints the checks and saves `best_aim.png`) does **not** run. Why not? (Hint: the last two lines of main.py.)
+3. Which line in `sweep` makes the curve smooth instead of jagged, and why?
+
+When you're done with the local version, tell me and I'll stop the server.
