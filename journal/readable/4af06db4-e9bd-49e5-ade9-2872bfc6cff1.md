@@ -3182,3 +3182,428 @@ If the deploy log shows an error, paste it here and we'll read it together. The 
 3. Which line in `sweep` makes the curve smooth instead of jagged, and why?
 
 When you're done with the local version, tell me and I'll stop the server.
+
+**Student:** ok i have commited and pushed.
+
+**Claude:** Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again, or use `claude setup-token` and set CLAUDE_CODE_OAUTH_TOKEN for unattended jobs
+
+**Student:** ok i have commited and pushed.
+
+*Claude used Bash: `git fetch -q 2>/dev/null; git log --format='%h %ad %s' --date=format:'%b %d %H:%M' -3 2>/dev/null; g...`*
+
+**Claude:** Your push made it. GitHub has `99bfac1` "first version of app" (Nov 27, 19:07), with `app.py` and the updated `requirements.txt` that includes `streamlit`. Your local branch and GitHub are in sync. The only uncommitted changes are new journal lines, which the hook picks up on your next commit.
+
+**The app is in git, but it isn't on the web yet.** Pushing to GitHub doesn't host it. Hosting is the Streamlit step, and only you can do it, because it needs your GitHub login:
+
+1. Go to **https://share.streamlit.io** and **sign in with GitHub**.
+2. Click **Create app** → **Deploy a public app from GitHub**.
+3. Fill in:
+   - Repository: `seanshim1/02120sshim2026`
+   - Branch: `main`
+   - Main file path: `app.py`
+   - App URL: pick a name, e.g. `golf-aim`
+4. Open **Advanced settings**, choose **Python 3.12**, and click **Deploy**.
+5. Your repo is private, so GitHub will ask whether Streamlit may read private repos. Allow it.
+6. When it's running, open the app's **Share** settings and make it **public**. Test the link in an **incognito window**: graders aren't logged in as you, so that's what they'll see.
+
+The first build takes a few minutes while it installs numpy, pandas and the rest.
+
+**Once it's up, send me the URL.** I'll check it loads for a logged-out visitor and confirm it shows **11 yd left / 0.061** for the high amateur. Those are the same numbers as on your laptop. If they differ, the cloud is running different code or data. Then we'll add the link to the README and PLAN.md.
+
+If the deploy fails, paste the **first** error from the log and we'll go through it together.
+
+**Deadline:** Dec 1 (in 4 days) is the final app, code, README and video, and the app has to be live by then.
+
+The local test server from last time is still running at http://localhost:8501. It's harmless, but tell me if you want me to stop it.
+
+**Student:** https://golf-aim.streamlit.app/
+
+*Claude used Bash: `curl -sL -o /dev/null -w '%{http_code} %{url_effective}\n' https://golf-aim.streamlit.app/; curl -sL...`*
+
+**Claude:** The app is deployed, but **it's private**. When I open https://golf-aim.streamlit.app/ without being logged in, Streamlit redirects me to a **login page** (`/-/login`). That's what a grader or TA would see too. This is the private-repo issue from step 6.
+
+**To fix it:**
+1. Open https://golf-aim.streamlit.app/ while you're signed in.
+2. In the bottom-right corner, click **Manage app**, or click **⋮** → **Settings** in your app list at share.streamlit.io.
+3. Go to **Sharing** and set **"Who can view this app"** to **"This app is public and searchable"**. Save.
+4. Open the link in an **incognito window**. You should see the app, not a login page.
+
+Streamlit may not offer "public" for an app built from a private repo. If so, there are two ways out:
+- **Option A:** make the GitHub repo public (repo **Settings** → **Danger Zone** → **Change visibility**). Check the course rules first. Graders collect your repo through the `phcompeau` collaborator access, so a public repo is usually fine, but don't take my word for it.
+- **Option B:** keep it private and **invite the graders' emails** under Sharing. That's fiddly, and anyone you didn't invite still sees the login page.
+
+I'd try step 3 first. Tell me when you've changed it and I'll check the link again from outside. Once it opens for a logged-out visitor and shows **11 yd left / 0.061** for the high amateur, we'll add the URL to the README and PLAN.md.
+
+**Student:** try again now
+
+*Claude used Bash: `curl -sL -o /tmp/claude-501/app.html -w '%{http_code} %{url_effective}\n' https://golf-aim.streamlit...`*
+
+**Claude:** I checked twice just now, and the app is **still private**. A logged-out visitor still gets redirected to Streamlit's login page (`golf-aim.streamlit.app/-/login`).
+
+Possible reasons:
+1. **The setting didn't save.** In the Sharing panel, make sure **"This app is public and searchable"** is selected and that you clicked **Save**. Closing the panel isn't enough.
+2. **The option was greyed out.** That's Streamlit refusing to make an app from a private repo public. If so, the fix is to make the GitHub repo public (**Settings** → **Change visibility**), then set the app to public. Check the course rules first; your repo is collected through `phcompeau`'s collaborator access either way.
+3. **It hasn't taken effect yet.** That usually happens within a minute, so this is the least likely.
+
+**The quickest test you can do yourself:** open https://golf-aim.streamlit.app/ in an **incognito/private window**. If you see a "Sign in" page, it's still private. If you see the golf app, it worked, and tell me so I can confirm from outside.
+
+Which one happened: did the public option exist and you saved it, or was it greyed out?
+
+**Student:** im not going to make it public, can you just sign in my github
+
+**Claude:** No, I can't sign in to your GitHub. I don't have your login, and you shouldn't share your password or tokens with me or paste them into this chat.
+
+Signing in wouldn't fix the problem anyway. It would only let **me** see the app. The TA and graders would still hit the login page, and "live on the web" means *they* can open it.
+
+You can keep the repo private, though. Here are three ways, best first:
+
+**1. Host on Render instead of Streamlit (code stays private, app is public).** Render can deploy from a private GitHub repo and still give you a public URL. It takes about 10 minutes:
+1. Go to **render.com** and sign up with GitHub. Grant access to `02120sshim2026` only.
+2. Click **New** → **Web Service**, pick your repo, and choose the **Free** plan.
+3. Set the build command to `pip install -r requirements.txt`.
+4. Set the start command to `streamlit run app.py --server.port $PORT --server.address 0.0.0.0`.
+5. Under Environment, add `PYTHON_VERSION` = `3.12.7`.
+
+The catch with the free plan: the app "sleeps" after 15 minutes of no visitors, and the first visit afterwards takes about 50 seconds to wake it up. Warn the graders about that in the README, and open it yourself before the demo.
+
+**2. Keep Streamlit and invite viewers by email.** Under **Sharing** at share.streamlit.io, add the TA's and Prof. Compeau's emails. They'll have to sign in to see it, and anyone else still gets the login page.
+
+**3. Ask on Ed Discussion** whether a private app with invited viewers counts as "live on the web". The instructors decide that, and a quick answer protects your grade either way.
+
+I'd do **1**, and post the question from **3** in case they're fine with 2.
+
+Whichever you pick, you'll have to click through the sign-up and deploy steps yourself, since they need your accounts. Send me the new URL afterwards and I'll check it from outside and confirm the high amateur still shows **11 yd left / 0.061**.
+
+**Student:** The TAs have access to my repository
+
+**Claude:** That helps, but it doesn't fully solve it. **Access to the GitHub repo isn't the same as access to the app.**
+
+As far as I know (check Streamlit's "Share your app" docs to be sure), Streamlit Community Cloud does give private-app access to anyone with **push (write) access to the repo**. So your TAs *probably* can see the app, with two conditions:
+
+1. **They have to sign in to Streamlit with their GitHub account** first. If they open the link logged out, they land on the same login page I did. Some graders won't bother, and a grading script won't sign in.
+2. **They need write access, not just read.** A collaborator you added through **Settings → Collaborators** normally gets write access. Check that `phcompeau` (and any TA accounts) show up there with **Write** or higher.
+
+What that means for you:
+- **It probably works if a TA signs in and opens it themselves.**
+- **It's risky if anyone checks the link logged out.** The course says "live on the web", and a login page could look like a broken app.
+
+The safest cheap fix is to cover both cases:
+- **Put the URL in your README with one line**: "The app is private: sign in to Streamlit with the GitHub account that has access to this repo." That way nobody is confused by the login page.
+- **Post a short question on Ed Discussion** asking whether a Streamlit app that needs a GitHub sign-in is fine. Then you have the answer in writing.
+- **If they say it must open without signing in**, Render (option 1 from before) keeps your code private with a public URL, and you'd still have time before Dec 1.
+
+I can't test the signed-in route from here, since I'm always the logged-out visitor. The best test is to ask a TA to open the link, or to try it yourself from a GitHub account that's a collaborator but isn't the app's owner.
+
+Do you want me to add the URL and the sign-in note to the README now?
+
+**Student:** try again now
+
+*Claude used Bash: `curl -sL -o /dev/null -w '%{http_code} %{url_effective}\n' https://golf-aim.streamlit.app/ | cut -c1...`*
+
+**Claude:** It's **still private**. A logged-out visitor is still sent to `golf-aim.streamlit.app/-/login`.
+
+So whatever changed didn't make the app public. That's expected if you kept the repo private: as far as I know, Streamlit doesn't let an app from a private repo be public. From the outside I'll see a login page every time, whatever else you change, so me retrying won't tell us anything new.
+
+What I *can't* check from here is whether a **signed-in collaborator** can open it. That's the route that matters while the repo stays private. To test it:
+1. Ask a TA (or a classmate you add as a collaborator with **Write** access) to open https://golf-aim.streamlit.app/ and sign in with GitHub.
+2. If they see the golf app, the private route works for anyone who signs in.
+
+You can't test this yourself, because you own the app, so it always opens for you.
+
+If you want an app that opens for anyone **without** signing in, and you're keeping the code private, **Render** is the way to do it.
+
+Which do you want to do?
+- **A.** Keep Streamlit private. I add the URL to the README with a "sign in with GitHub to view" note, and you confirm on Ed Discussion that this is acceptable.
+- **B.** Set up Render for a public URL. I'll walk you through it, and I'll check it from outside once it's up.
+
+**Student:** my repo is public and the settings of the app says open to public
+
+*Claude used Bash: `curl -s -o /dev/null -w 'repo page: %{http_code}\n' https://github.com/seanshim1/02120sshim2026; cur...`*
+
+*Claude used Bash: `cd /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff...`*
+
+**Claude:** **The app is now public.** I checked again just now:
+
+- **GitHub repo:** public (`"visibility": "public"`). When I checked earlier it was still private, so you must have changed it recently.
+- **App:** a logged-out visitor is no longer sent to a login page. Streamlit bounces through its normal sign-in check (3 quick redirects, no login needed) and ends up back on **https://golf-aim.streamlit.app/** with a normal page load. That's how every public Streamlit app behaves, so anyone with the link can open it.
+
+There's one thing I can't confirm from here. The page draws its charts and numbers with JavaScript after it loads, and I'm only fetching the raw page, not running a browser. So **please do the final check yourself** in an incognito window:
+1. Open https://golf-aim.streamlit.app/. The first visit can take up to a minute if the app was asleep.
+2. With **High amateur (97-120)** selected, the top numbers should read **Best aim: 11 yd left** and **Cost of aiming at the flag: 0.061 strokes**.
+3. Switch to **Tour pro**. You should see **1 yd left** and **0.007**.
+
+If those match, the cloud is running exactly the code we tested. If they don't, tell me what you see, because that would mean the cloud has different code, data or library versions.
+
+Once you've confirmed it, the next steps are:
+- Add the app URL to **README.md** and **PLAN.md**. I can do that edit now if you want.
+- Commit and push with your own message.
+- **Dec 1 (in 3 days):** the final app, code, README and a video of 5 minutes or less are due.
+
+**Student:** the link is in readme, but lets continue building before push
+
+**Claude:** Next in the plan are `shots.py` and `optimize.py`, plus the required-behaviour tests (symmetric hole → aim at the centre; aim moves away from water as scatter grows).
+
+They also fix a real problem. Right now the 9-iron setup and the loop over aims are **copied three times**, in `main.py`, `plots.py` and `app.py`. A fix in one copy would silently miss the other two. Let me check the current state first.
+
+*Claude used Bash: `git status --short 2>/dev/null; .venv/bin/python main.py > /private/tmp/claude-501/-Users-seanshim-p...`*
+
+**Claude:** Baseline saved. Now the two new modules.
+
+*Claude used Write: `/Users/seanshim/python/02120sshim2026/shots.py`*
+
+*Claude used Write: `/Users/seanshim/python/02120sshim2026/optimize.py`*
+
+**Claude:** Now I'll point `main.py` at the new modules. Its loop shrinks to one call to `optimize.sweep`.
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/main.py`* (x3)
+
+**Claude:** Relying on the loop variables "left over" after the loop is fragile, so I'll make it explicit:
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/main.py`*
+
+*Claude used Bash: `grep -nE 'SKILLS|landing_points|SHOTS|scoring|carry_of_speed|dir_sd' main.py; .venv/bin/python main....`*
+
+**Claude:** The output is identical to the baseline: every number matches to the last digit. Let me also check that the figure didn't change, then update `plots.py` and `app.py`.
+
+*Claude used Bash: `git diff --stat best_aim.png 2>/dev/null; echo "(empty above = figure byte-identical)"; grep -nE 'ma...`*
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/plots.py`* (x3)
+
+**Claude:** Now `app.py`. Its two cached functions collapse into one call to `optimize.sweep`:
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/app.py`*
+
+*Claude used Bash: `sed -i '' 's/{main.SHOTS:,}/{shots.SHOTS:,}/; s/list(main.SKILLS), index=len(main.SKILLS) - 1/list(s...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, optimize, shots aims = np.arange(-5, 6, 1.0) dry = {'pin':...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, optimize, shots, main for seed in (1, 2, 3): b = [optimize...`*
+
+**Claude:** The ordering holds for all three seeds: the aim moves further left with each worse skill level. That's a real property of the model, not luck. Now the tests:
+
+*Claude used Write: `/Users/seanshim/python/02120sshim2026/tests/test_optimize.py`*
+
+*Claude used Bash: `.venv/bin/python -m pytest tests/ -q 2>&1 | tail -3`*
+
+*Claude used Bash: `cat > /tmp/claude-501/conftest_break.py <<'EOF' import numpy as np, shots _orig = shots.landing_poin...`*
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/PLAN.md`*
+
+**Claude:** The module split from Phase 1 is now finished, and all **8 tests pass**. Nothing is committed yet.
+
+## What changed
+| File | What it does now |
+|---|---|
+| **[shots.py](shots.py)** (new) | `SKILLS`, `SHOTS`, `nine_iron(pin_y)` and `landing_points(...)`. These are the random shots and nothing else. |
+| **[optimize.py](optimize.py)** (new) | `sweep(aims, skill, hole)` tries every aim using the same seed (common random numbers). `best_aim(aims, means)` picks the lowest average. |
+| [main.py](main.py), [plots.py](plots.py), [app.py](app.py) | All three call `optimize.sweep`. The 9-iron setup and the aim loop used to be **copied three times**; now they exist once. |
+| **[tests/test_optimize.py](tests/test_optimize.py)** (new) | The two required-behaviour tests from PLAN.md. |
+| PLAN.md | Boxes ticked for scoring, the app and shots/optimize, plus the app link. |
+
+**How I checked the refactor:**
+- `main.py` prints exactly the same numbers as before.
+- `best_aim.png` and `aim_sweep.gif` are byte-for-byte the same files.
+- The app still shows 11 yd / 0.061 for the high amateur.
+
+## The two new tests
+1. **`test_no_water_aims_at_centre`**: with the water removed (`water_x = np.inf`), the hole is symmetric, so the best aim should be the pin.
+   - The test allows **±2 yd**. This is the tolerance rule from before (honest error < tolerance < smallest mistake worth catching).
+   - When I tried three seeds, the best aim wandered between −2 and +1 yd. Near the centre the curve is so flat that 1 yd of aim changes the average by only about 0.001 strokes, which is less than the Monte Carlo noise.
+   - A real bug, such as a 10-yd bias, would still fail it.
+2. **`test_aim_moves_away_from_water_as_scatter_grows`**: every skill level aims left, and each wider dispersion aims at least as far left as the tighter one.
+   - It gave −1, −3, −5, −11 with seed 1, and the same ordering with seeds 2 and 3.
+   - When I swapped left and right on purpose, it failed (the aims came out +2, +4, +8, +10).
+
+## Quiz (answer in your own words)
+1. Why does `optimize.sweep` call `np.random.default_rng(seed)` **inside** the loop, once per aim, rather than once before it?
+2. When I swapped left and right, the symmetric-hole test still passed. Why is that the right result?
+3. `water_x = np.inf` removes the water. Using `scoring.lies`, explain why no point can ever count as being in the water.
+
+## Commit (when you're ready)
+From the VS Code terminal, with your own message:
+```
+git add shots.py optimize.py main.py plots.py app.py tests/test_optimize.py PLAN.md README.md
+git commit -m "<your message>"
+git push
+```
+Streamlit rebuilds the live app automatically when you push. Afterwards, check https://golf-aim.streamlit.app/ still shows **11 yd left / 0.061** for the high amateur.
+
+**Next up**, with Dec 1 three days away, I'd suggest:
+- **R1**: the pro from 125 yd should come out at about 2.865. This is the reproduction check in CLAUDE.md that the project hasn't passed yet.
+- **The README and the ≤5-minute video.**
+
+The local test server from Nov 22 is still running at http://localhost:8501. Tell me if you want me to stop it.
+
+**Student:** okay i don't understand what any of your questions mean. Let's try something else. Give me a structured explanation of how our code works. Try making it no longer than 500 words
+
+**Claude:** Here's how it works, following one question from start to finish.
+
+## The question the code answers
+A golfer is 150 yards from the pin. There's water on the right. **Should they aim straight at the flag, or a bit left, and how much does it matter?**
+
+## The code is a pipeline
+Each file does one job and hands its result to the next:
+
+```
+flight.py → shots.py → scoring.py → optimize.py → main.py / plots.py / app.py
+ physics     random      how many      try every     show the
+             shots       strokes left  aim point     results
+```
+
+### 1. `flight.py`: how far does the ball fly?
+- It simulates the ball through the air in tiny time steps of 0.002 s. At each step, gravity pulls it down, drag slows it, and backspin lifts it.
+- `carry_yards(speed, launch angle, spin)` returns how far the ball flies.
+- Checked against a textbook formula (with the air turned off) and against real PGA Tour carries.
+
+### 2. `shots.py`: where do a golfer's shots land?
+- Golfers aren't perfect. Each shot starts a bit left or right of the aim, and with a bit more or less speed than intended.
+- `SKILLS` sets how big those mistakes are: small for a tour pro, large for a high-handicap amateur.
+- `landing_points` makes 4,000 random shots and returns where each one lands, as (x, y) in yards.
+
+### 3. `scoring.py`: how good is each landing spot?
+- For each landing spot it decides: **green, rough or water?**
+- Then it looks up the average number of strokes a PGA pro needs to finish from there:
+  - **Green:** putting table (e.g. 10 ft → 1.614 putts)
+  - **Rough:** Broadie's table (e.g. 20 yd → 2.59)
+  - **Water:** 1 penalty stroke, plus strokes from the drop spot
+- Checked with 3 tests worked out by hand.
+
+### 4. `optimize.py`: which aim is best?
+- `sweep` tries every aim from 20 yd left to 10 yd right. For each aim it simulates 4,000 shots and averages their scores.
+- **Every aim uses the same 4,000 random mistakes.** That way the only thing that changes between aims is the aim itself, not luck. It's like testing two strategies on the same golfer having the same day.
+- `best_aim` picks the aim with the lowest average.
+- Checked with 2 tests:
+  - No water → the best aim is the centre.
+  - Water → worse golfers aim further left.
+
+### 5. Showing the results
+- **`main.py`** prints the checks and the best aim for each skill level, and saves `best_aim.png`.
+- **`plots.py`** makes `aim_sweep.gif`, an animation of the aim moving across the hole.
+- **`app.py`** is the website (https://golf-aim.streamlit.app/). You pick a skill level and an aim, and it shows where the shots land and the best aim.
+
+## What we've found so far
+| Golfer | Best aim | Strokes saved vs aiming at flag |
+|---|---|---|
+| Tour pro | 1 yd left | 0.007 |
+| Low amateur | 3 yd left | 0.018 |
+| Mid amateur | 5 yd left | 0.035 |
+| High amateur | 11 yd left | 0.061 |
+
+**The worse the golfer, the further they should aim from the water**, because their shots scatter more.
+
+## Known weaknesses
+- Pro scoring tables are used for amateurs (an assumption).
+- The speed mistakes per skill level are guesses, not yet matched to real data.
+- The hole is made up. Real South Park holes come later.
+
+To check your understanding, try explaining step 4 back to me in one or two sentences.
+
+**Student:** 1) how does shots.py incorporate skills to set the dispersion?
+
+**Claude:** Each skill level is just **two numbers** in `SKILLS`, and `landing_points` uses them as the size of the random mistakes.
+
+## Step 1: Each skill level is two numbers
+```python
+SKILLS = {"Tour pro":              (4.0, 0.03),
+          "Low amateur (70-83)":   (5.4, 0.045),
+          "Mid amateur (84-97)":   (6.4, 0.055),
+          "High amateur (97-120)": (8.1, 0.07)}
+```
+For each golfer:
+- **First number, `dir_sd`:** how far left or right shots typically start, in **degrees**.
+- **Second number, `speed_sd`:** how much the ball speed typically varies, as a **fraction**. 0.03 means about ±3%.
+
+"sd" means **standard deviation**: the typical size of a miss. A bigger number means a wider spread of shots.
+
+## Step 2: Those numbers set the size of the random mistakes
+In `landing_points`:
+```python
+angle = aim_angle + np.radians(rng.normal(0, dir_sd, n))
+dist  = carry_of_speed(base_speed * (1 + rng.normal(0, speed_sd, n)))
+```
+`rng.normal(0, sd, n)` draws `n` random numbers from a **bell curve** centred on 0 (no miss on average). `sd` sets how wide the bell is.
+
+**Direction:**
+- For a tour pro, `rng.normal(0, 4.0, 4000)` gives 4,000 direction errors. About two-thirds fall between −4° and +4°.
+- For a high amateur it's ±8.1°, about twice as wide.
+- Each error is added to the aim direction.
+
+**Distance:**
+- For a tour pro, `rng.normal(0, 0.03, 4000)` gives speed errors of mostly ±3%. A shot with +0.02 gets 2% more ball speed than intended.
+- That speed then goes through `carry_of_speed`, which uses the physics in `flight.py`, to get how far the ball flies.
+
+## Step 3: Angle and distance become a landing spot
+```python
+return np.column_stack([dist * np.sin(angle), dist * np.cos(angle)])
+```
+This turns "flew 150 yd at 3° right" into x/y coordinates: about 7.8 yd right and 149.8 yd forward.
+
+## What it looks like at 150 yd
+| Golfer | `dir_sd` | Typical left/right miss* |
+|---|---|---|
+| Tour pro | 4.0° | about ±10 yd |
+| High amateur | 8.1° | about ±21 yd |
+
+\*150 yd × tan(angle).
+
+So the high amateur's cloud of landing spots is about **twice as wide**. More of their shots reach the water, which is why their best aim moves 11 yd left.
+
+## Where the numbers come from (be ready to say this in the exam)
+- **`dir_sd`:** Broadie (2008), Table 1. These were measured on **tee shots**; we use them for approach shots, which is an assumption.
+- **`speed_sd`:** a **placeholder guess**, not yet matched to real data. This is one of the known weaknesses.
+
+Want to see it? Run this in the VS Code terminal and compare the spreads:
+```
+.venv/bin/python -c "import numpy as np; rng=np.random.default_rng(1); print(np.std(rng.normal(0, 4.0, 4000)), np.std(rng.normal(0, 8.1, 4000)))"
+```
+The two numbers should come out near 4.0 and 8.1.
+
+**Student:** ok that was helpful, do you think we can move on to the next agenda on plan.md or is there more i should know about
+
+**Claude:** Yes, we can move on, with **one thing first**: commit what we built. `shots.py`, `optimize.py`, the new tests and the edits to main/plots/app/PLAN are still only on your laptop. From the VS Code terminal:
+```
+git add shots.py optimize.py main.py plots.py app.py tests/test_optimize.py PLAN.md README.md
+git commit -m "<your message>"
+git push
+```
+
+## One idea worth understanding before moving on
+It's in `optimize.py`: **every aim point uses the same 4,000 random mistakes.**
+
+Imagine comparing "aim at flag" against "aim 11 yd left", but giving each a *different* set of random shots. If the flag aim happened to draw a lucky set, it could look better just by chance. Using the **same** shots for every aim means the *only* difference is the aim, like replaying the same golfer's exact swings at a different target. That's why the curve in `aim_sweep.gif` is smooth instead of jumpy. It's called **common random numbers**, and it's very likely on the exam.
+
+If that makes sense, you're ready.
+
+## What's next, and what's realistic
+**Dec 1 is 3 days away.** The final app, code, README and a video of 5 minutes or less are due then. PLAN.md still lists a lot that won't fit: 3-D flight, wind, real South Park holes. Rather than rushing those, I'd do this:
+
+| Priority | Task | Why |
+|---|---|---|
+| **1** | **R1: the pro from 125 yd should average about 2.865 strokes** (Broadie's published number) | So far we've never matched a published *result*, only inputs. CLAUDE.md lists this as a required check. It's about one session of work. |
+| **2** | **README**: what the question is, how to run it, the app link, the checks, the assumptions | Required on Dec 1 |
+| **3** | **Video** (≤5 min): question → app demo → how we know it's right | Required on Dec 1. `aim_sweep.gif` and the app do most of the work. |
+| 4 (if time) | Update PLAN.md to say honestly what moved to "future work" | Graders read it, and an honest scope cut looks better than silent gaps |
+
+Sub-question 3, strokes saved per round at South Park, won't be answered by Dec 1, and the README should say so plainly. The test hole still answers sub-questions 1 and 2 in a simple form.
+
+Shall we start R1 once you've pushed?
+
+**Student:** give me a simple summary of what changed for my commit
+
+**Claude:** These are the changes going into this commit:
+
+**New files**
+- **`shots.py`**: the random-shot code (skill levels and landing spots), moved out of `main.py`.
+- **`optimize.py`**: the code that tries every aim point and picks the best one, also moved out of `main.py`.
+- **`tests/test_optimize.py`**: two new tests:
+  - with no water, the best aim is the centre;
+  - with water, worse golfers aim further away from it.
+
+**Changed files**
+- **`main.py`, `plots.py`, `app.py`**: they now use `shots.py` and `optimize.py` instead of each keeping their own copy of the same code. Their results are exactly the same as before.
+- **`PLAN.md`**: boxes ticked for scoring, the app, and shots/optimize, plus the app link.
+- **`README.md`**: your app link.
+
+**In one sentence:** the shot and aiming code moved into their own modules so there's one copy instead of three, and two tests now check the aiming behaves sensibly.
+
+Write the commit message in your own words.

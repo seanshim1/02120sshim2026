@@ -12,9 +12,10 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation, PillowWriter
-import flight
 import main
+import optimize
 import scoring
+import shots
 
 SHOW = 1500                      # landing spots drawn per frame (the curve uses all of them)
 HOLD = 12                        # extra frames at the end, showing the best aim
@@ -28,21 +29,9 @@ def lie_colours(points, hole):
 
 
 def aim_sweep(name, out_path):
-    """Animate the aim sweep for one skill level in main.SKILLS and save it as a GIF."""
-    dir_sd, speed_sd = main.SKILLS[name]
-    nine = flight.clubs.loc["9 Iron"]
-    speeds = np.linspace(80, 135, 23)
-    carries = flight.carry_curve(nine.launch_angle_deg, nine.spin_rate_rpm, speeds)
-    carry_of_speed = lambda s: np.interp(s, speeds, carries)
-    base_speed = flight.speed_for_carry(main.PIN[1], speeds, carries)
-
-    aims = np.arange(-20, 11, 1.0)
-    clouds, means = [], []
-    for a in aims:
-        p = main.landing_points(a, dir_sd, speed_sd, np.random.default_rng(1), carry_of_speed, base_speed)
-        clouds.append(p)
-        means.append(scoring.strokes_to_finish(p, main.HOLE).mean())
-    means = np.array(means)
+    """Animate the aim sweep for one skill level in shots.SKILLS and save it as a GIF."""
+    aims = main.AIMS
+    clouds, means = optimize.sweep(aims, name, main.HOLE)
     best = means.argmin()
     flag = means[aims == 0][0]
 
@@ -54,7 +43,7 @@ def aim_sweep(name, out_path):
     dots = ax1.scatter(clouds[0][:SHOW, 0], clouds[0][:SHOW, 1], s=4, alpha=0.5)
     aim_mark, = ax1.plot([], [], "kx", ms=12, mew=3)
     ax1.set(xlim=(-70, 70), ylim=(95, 205), aspect="equal", xlabel="yards left / right",
-            ylabel="yards from ball", title=f"{name}: {SHOW:,} of {main.SHOTS:,} shots")
+            ylabel="yards from ball", title=f"{name}: {SHOW:,} of {shots.SHOTS:,} shots")
 
     ax2.set(xlim=(aims[0] - 1, aims[-1] + 1), ylim=(means.min() - 0.02, means.max() + 0.02),
             xlabel="aim point (yards from pin; negative = left)", ylabel="average strokes to finish",

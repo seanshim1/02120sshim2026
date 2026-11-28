@@ -1,0 +1,26 @@
+"""Optimize: try every aim point and find the one with the lowest average strokes.
+
+Uses the same random shots (one seed) for every aim: common random numbers. Then the
+differences between aims come from the aim, not from luck, and the curve is smooth.
+"""
+import numpy as np
+import scoring
+import shots
+
+
+def sweep(aims, skill, hole, seed=1):
+    """Landing points and average strokes to finish at each aim in `aims` (yards left/right
+    of the pin), for one skill level in shots.SKILLS on `hole`."""
+    dir_sd, speed_sd = shots.SKILLS[skill]
+    pin_y = hole["pin"][1]
+    carry_of_speed, base_speed = shots.nine_iron(pin_y)
+    clouds = [shots.landing_points(a, pin_y, dir_sd, speed_sd, np.random.default_rng(seed),
+                                   carry_of_speed, base_speed) for a in aims]
+    means = np.array([scoring.strokes_to_finish(p, hole).mean() for p in clouds])
+    return clouds, means
+
+
+def best_aim(aims, means):
+    """The aim with the lowest average strokes, and that average."""
+    i = means.argmin()
+    return aims[i], means[i]

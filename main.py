@@ -5,7 +5,8 @@ water on the right. For each skill level, simulate thousands of shots with rando
 errors, score each landing spot with Broadie's strokes-to-finish data, and find the
 aim point that gives the lowest average score.
 
-Ball flight physics lives in flight.py; scoring lives in scoring.py.
+Ball flight lives in flight.py, random shots in shots.py, scoring in scoring.py, and the
+search over aim points in optimize.py. This file runs the checks and draws the figure.
 
 Run:  python main.py      (needs numpy, pandas, matplotlib, openpyxl)
 Data: data/golf_project_data.xlsx (run from the repo root).
@@ -16,27 +17,15 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import flight
-import scoring
+import optimize
+import shots
 
 # ---- the test hole (yards; x = left/right, y = down the line from the ball) ----
 PIN = np.array([0.0, 150.0])
 GREEN_RADIUS = 14.0                                  # round green around the pin
 WATER_X = 18.0                                       # water everywhere right of this line
 HOLE = {"pin": PIN, "green_radius": GREEN_RADIUS, "water_x": WATER_X}
-SHOTS = 4000
-
-# Shot errors by skill. Direction spread (degrees) is Broadie (2008) Table 1 for tee
-# shots, used here as a stand-in for approach shots. The speed spread is a PLACEHOLDER
-# guess for this draft; the real model should derive it from the data.
-SKILLS = {"Tour pro": (4.0, 0.03), "Low amateur (70-83)": (5.4, 0.045),
-          "Mid amateur (84-97)": (6.4, 0.055), "High amateur (97-120)": (8.1, 0.07)}
-
-def landing_points(aim_x, dir_sd, speed_sd, rng, carry_of_speed, base_speed):
-    """Random shots aimed at (aim_x, pin distance): errors in direction and ball speed."""
-    aim_angle = math.atan2(aim_x, PIN[1])
-    angle = aim_angle + np.radians(rng.normal(0, dir_sd, SHOTS))
-    dist = carry_of_speed(base_speed * (1 + rng.normal(0, speed_sd, SHOTS)))
-    return np.column_stack([dist * np.sin(angle), dist * np.cos(angle)])
+AIMS = np.arange(-20, 11, 1.0)                       # aim points, yards left (-) or right (+) of the pin
 
 
 def main():
@@ -50,29 +39,20 @@ def main():
           f"published {d.carry_yards} yd")
 
     # Use a 9-iron launch and spin; tabulate carry against ball speed once, then interpolate.
-    nine = flight.clubs.loc["9 Iron"]
-    speeds = np.linspace(80, 135, 23)
-    carries = flight.carry_curve(nine.launch_angle_deg, nine.spin_rate_rpm, speeds)
-    carry_of_speed = lambda s: np.interp(s, speeds, carries)
-    base_speed = flight.speed_for_carry(PIN[1], speeds, carries)  # speed whose carry is exactly the pin distance
+    _, base_speed = shots.nine_iron(PIN[1])          # speed whose carry is exactly the pin distance
     print(f"Ball speed for a {PIN[1]:.0f}-yd carry with 9-iron launch and spin: {base_speed:.1f} mph\n")
 
-    aims = np.arange(-20, 11, 1.0)                   # aim points, yards left (-) or right (+) of the pin
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 5))
     best = {}
-    for name, (dir_sd, speed_sd) in SKILLS.items():
-        rng = np.random.default_rng(1)
-        means = []
-        for a in aims:
-            rng = np.random.default_rng(1)           # same random shots for every aim: a fair comparison
-            means.append(scoring.strokes_to_finish(landing_points(a, dir_sd, speed_sd, rng, carry_of_speed, base_speed), HOLE).mean())
-        means = np.array(means)
-        i, flag = means.argmin(), means[aims == 0][0]
-        best[name] = aims[i]
-        print(f"{name:22s} best aim {abs(aims[i]):4.0f} yd {'left' if aims[i] < 0 else 'right'} of pin: "
-              f"{means[i]:.3f} strokes; aiming at the flag costs {flag - means[i]:.3f} more")
-        ax1.plot(aims, means, label=name)
-        ax1.plot(aims[i], means[i], "ko", ms=4)
+    for name in shots.SKILLS:
+        clouds, means = optimize.sweep(AIMS, name, HOLE)
+        aim, low = optimize.best_aim(AIMS, means)
+        flag = means[AIMS == 0][0]
+        best[name] = aim
+        print(f"{name:22s} best aim {abs(aim):4.0f} yd {'left' if aim < 0 else 'right'} of pin: "
+              f"{low:.3f} strokes; aiming at the flag costs {flag - low:.3f} more")
+        ax1.plot(AIMS, means, label=name)
+        ax1.plot(aim, low, "ko", ms=4)
 
     ax1.axvline(0, color="grey", lw=0.8, ls=":")
     ax1.set_xlabel("aim point (yards from pin; negative = left, away from water)")
@@ -82,9 +62,9 @@ def main():
 
     # Right panel: where a high-handicap golfer's shots land, aiming at the flag vs the best target
     name = "High amateur (97-120)"
-    dir_sd, speed_sd = SKILLS[name]
+    clouds, _ = optimize.sweep(AIMS, name, HOLE)
     for a, color, lab in [(0, "tab:red", "aim at flag"), (best[name], "tab:blue", f"aim {abs(best[name]):.0f} yd left")]:
-        p = landing_points(a, dir_sd, speed_sd, np.random.default_rng(1), carry_of_speed, base_speed)[:600]
+        p = clouds[int(np.where(AIMS == a)[0][0])][:600]
         ax2.scatter(p[:, 0], p[:, 1], s=4, alpha=0.4, color=color, label=lab)
     ax2.add_patch(plt.Circle(PIN, GREEN_RADIUS, color="green", alpha=0.25))
     ax2.axvspan(WATER_X, 60, color="tab:cyan", alpha=0.2, label="water")

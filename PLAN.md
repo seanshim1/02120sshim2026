@@ -44,7 +44,9 @@ Goal: the smallest model that matches a published result, with tests.
 1. Split the prototype into small modules: `flight.py`, `shots.py`, `scoring.py`, `optimize.py`. Add `pytest` tests for checks 1 and 2.
    - [x] `flight.py` + `tests/test_flight.py` (no-air formula, driver vs Trackman with a 2-yd tolerance, 9-iron lookup round trip). `main.py` and `flight_check.py` now import it, so there is one copy of the physics. (Nov 10–13)
    - [x] `plots.py`: aim-sweep animation (`aim_sweep.gif`) for the demo and the video. (Nov 13)
-   - [ ] `scoring.py` (hole passed in as an argument), then `shots.py`, then `optimize.py`
+   - [x] `scoring.py` (hole passed in as an argument) + `tests/test_scoring.py` (green, rough, water by hand). (Nov 13–20)
+   - [x] `app.py`: first web app, live at https://golf-aim.streamlit.app/ (Nov 22–27)
+   - [x] `shots.py` and `optimize.py`. `main.py`, `plots.py` and `app.py` all use them now, so the 9-iron setup and the aim loop exist once; outputs checked byte-identical. `tests/test_optimize.py`: no water → best aim within 2 yd of centre; water → aim moves left monotonically with dispersion (verified to fail when left/right is deliberately swapped). (Nov 27)
    - [ ] Optional: a `trajectory()` function in `flight.py` (needed for a side-view flight animation without a second copy of the physics)
 2. **Reproduction R1: Broadie's baseline is self-consistent.** Fit pro approach dispersion to Broadie (2008) Table 2 (Pro1 from the fairway, 100–150 yd: 85% greens, 5.4% median remaining distance).
    - Show that 1 + E[strokes to finish after the shot] reproduces Broadie (2012) Table 9 at 100, 125 and 150 yd.

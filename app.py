@@ -2,7 +2,8 @@
 
 Pick a skill level and an aim point. The app simulates the shots, scores them, and shows
 the best aim and how much aiming at the flag costs. All the science comes from the other
-modules (flight, scoring, main); this file only wires them to sliders and figures.
+modules (flight, shots, scoring, optimize, main); this file only wires them to widgets
+and figures.
 
 Run locally:  .venv/bin/streamlit run app.py      (from the repo root)
 """
@@ -11,43 +12,28 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import streamlit as st
-import flight
 import main
+import optimize
 import plots
-import scoring
+import shots
 
-AIMS = np.arange(-20, 11, 1.0)                       # same aim grid as main.py
-
-
-@st.cache_data
-def nine_iron_carry():
-    """Carry table for a 9-iron, and the ball speed that carries exactly to the pin."""
-    nine = flight.clubs.loc["9 Iron"]
-    speeds = np.linspace(80, 135, 23)
-    carries = flight.carry_curve(nine.launch_angle_deg, nine.spin_rate_rpm, speeds)
-    return speeds, carries, flight.speed_for_carry(main.PIN[1], speeds, carries)
+AIMS = main.AIMS
 
 
 @st.cache_data
 def sweep(name):
-    """Landing points and average strokes at every aim in AIMS, for one skill level.
-    Same random shots (seed 1) for every aim, so the comparison is fair."""
-    speeds, carries, base_speed = nine_iron_carry()
-    carry_of_speed = lambda s: np.interp(s, speeds, carries)
-    dir_sd, speed_sd = main.SKILLS[name]
-    clouds = [main.landing_points(a, dir_sd, speed_sd, np.random.default_rng(1), carry_of_speed, base_speed)
-              for a in AIMS]
-    means = np.array([scoring.strokes_to_finish(p, main.HOLE).mean() for p in clouds])
-    return clouds, means
+    """optimize.sweep for one skill level, computed once and remembered (Streamlit re-runs
+    this whole file every time a widget changes)."""
+    return optimize.sweep(AIMS, name, main.HOLE)
 
 
 st.set_page_config(page_title="Where should a golfer aim?", layout="wide")
 st.title("Where should a golfer aim?")
 st.write(f"A {main.PIN[1]:.0f}-yard approach to a round green (radius {main.GREEN_RADIUS:.0f} yd) "
          f"with water everywhere more than {main.WATER_X:.0f} yd right of the pin. "
-         f"Each aim is tested with {main.SHOTS:,} simulated shots.")
+         f"Each aim is tested with {shots.SHOTS:,} simulated shots.")
 
-name = st.selectbox("Skill level", list(main.SKILLS), index=len(main.SKILLS) - 1)
+name = st.selectbox("Skill level", list(shots.SKILLS), index=len(shots.SKILLS) - 1)
 clouds, means = sweep(name)
 best = means.argmin()
 flag = means[AIMS == 0][0]
