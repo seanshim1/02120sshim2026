@@ -55,6 +55,10 @@ Goal: the smallest model that matches a published result, with tests.
 3. Replace the circular error with Broadie & Ko's model: direction angle plus relative distance error (eqs. 11–12).
    - [x] **Done (Nov 28):** `shots.bk_points` + `reproduce.fit_bk` (bisection) + 3 tests. One more unknown than the circle, so the shape is fixed by an assumed depth/width ratio of 1.5 (Pro1 "dist/dir", measured only at 20–60 yd). Fitted pro approach: σα = 2.1°, σd = 5.5%, the same at every distance. R1 still holds (125 yd: 2.870 vs 2.865) and barely moves for ratios 1–3 (2.869–2.871). Ratio 1 gives back the circle (check). X is a plain normal: B&K's good/bad-shot mixture details aren't published. **Finding:** the main model's 4.0° (tee shots) is about twice the fitted approach direction spread.
 4. Calibrate Am1/Am2/Am3 to the same Table 2 rows (63/46/25% greens; 8.7/12.0/17.3% median remaining distance).
+   - [x] **Done (Nov 27–28):** `shots.calibrate` sets every group's direction and speed spread so the median miss matches Table 2 (5.4/8.7/12.0/17.3%). The tee-shot direction SDs and the placeholder speed spread are gone. Carry table widened to 40–160 mph (wild shots were being clamped at 80 mph by `np.interp`). `tests/test_shots.py`.
+   - **Shape (depth/width of the miss pattern) can't be fitted:** the greens-hit stats barely change with shape (Am1: 53–54% for ratios 0.5–3), and Table 2's measured "dist/dir" is for 20–60 yd only. So the user picks their usual miss in the app (`shots.SHAPES`: 0.7/1.0/2.0/3.0); "Don't know" = round (1.0), a neutral placeholder. High amateur best aim: 18 yd left (mostly left/right) → 14 (round) → 9 → 5 yd (very short/long). Test: more sideways shape never aims closer to side water.
+   - [ ] **Open:** with the pro-fitted green, predicted amateur greens hit are 5–10 points below Broadie's 63/46/25% for any shape. Not a shape effect; candidates are green size/pin position on amateur courses, or bad-shot tails.
+   - [ ] Optional: measure Broadie (2008) Figure 5's 100–150 yd ellipses (Am1, Am2) to replace the round default.
 5. Required-behaviour tests:
    - Symmetric hole → aim at the centre line.
    - Water on one side → aim moves away, more for wider dispersion.
@@ -81,6 +85,7 @@ Goal: the smallest model that matches a published result, with tests.
    - See the imagery licence note in the data plan.
 2. Scoring on a real hole: point-in-polygon test for the lie, then look up strokes to finish for that lie (B&K eq. 10).
 3. Par 3s first (one shot), then tee shot plus approach on par 4/5. Use the greedy one-shot lookahead (B&K eq. 7, with N = thousands of shots), not full dynamic programming.
+   - Missed greens: instead of scoring every miss with the PGA table, simulate the next shot (chip/pitch with each group's 20–60 yd dispersion and `shots.SHORT_GAME_RATIO` from Table 2), then putt. This removes the "pro scores for amateurs" assumption for misses. Needs: real lies (rough/sand/fringe), data for misses under 20 yd, roll, and amateur putting (Broadie 2008 Table 1).
 4. Deploy the web app (the course will show how). It doesn't need to be pretty yet; it needs to be live and correct.
 
 ### Phase 4: Results and extensions (Nov 21 – Dec 1; demo day + final app, code, README, video due Tue Dec 1)

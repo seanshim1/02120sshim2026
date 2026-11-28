@@ -1,6 +1,6 @@
-"""Web app (live at https://golf-aim.streamlit.app/): where should a golfer aim a 150-yd approach next to water?
+"""Web app (live at https://golf-aim.streamlit.app/): where to aim a 150-yd approach near water.
 
-Pick a skill level and an aim point. The app simulates the shots, scores them, and shows
+Pick a skill level, your usual miss shape, and an aim point. The app simulates the shots, scores them, and shows
 the best aim and how much aiming at the flag costs. All the science comes from the other
 modules (flight, shots, scoring, optimize, main); this file only wires them to widgets
 and figures.
@@ -21,10 +21,10 @@ AIMS = main.AIMS
 
 
 @st.cache_data
-def sweep(name):
-    """optimize.sweep for one skill level, computed once and remembered (Streamlit re-runs
-    this whole file every time a widget changes)."""
-    return optimize.sweep(AIMS, name, main.HOLE)
+def sweep(name, ratio):
+    """optimize.sweep for one skill level and miss shape, computed once and remembered
+    (Streamlit re-runs this whole file every time a widget changes)."""
+    return optimize.sweep(AIMS, name, main.HOLE, ratio)
 
 
 st.set_page_config(page_title="Where should a golfer aim?", layout="wide")
@@ -33,8 +33,12 @@ st.write(f"A {main.PIN[1]:.0f}-yard approach to a round green (radius {main.GREE
          f"with water everywhere more than {main.WATER_X:.0f} yd right of the pin. "
          f"Each aim is tested with {shots.SHOTS:,} simulated shots.")
 
-name = st.selectbox("Skill level", list(shots.SKILLS), index=len(shots.SKILLS) - 1)
-clouds, means = sweep(name)
+left, right = st.columns(2)
+name = left.selectbox("Skill level", list(shots.SKILLS), index=len(shots.SKILLS) - 1)
+shape = right.selectbox("Your usual miss", list(shots.SHAPES),
+                        help="Do your misses usually go left/right, or short/long? Your overall "
+                             "accuracy stays the same; this only changes which way the misses go.")
+clouds, means = sweep(name, shots.SHAPES[shape])
 best = means.argmin()
 flag = means[AIMS == 0][0]
 aim = st.slider("Your aim (yards from the pin; negative = left, away from the water)",
@@ -68,5 +72,5 @@ st.pyplot(fig)
 st.caption("Model notes: ball flight from flight.py (drag and backspin lift, 9-iron launch and spin). "
            "Scoring uses PGA Tour strokes-to-finish tables (Broadie 2012) for every skill level, "
            "which is an assumption for amateurs. Each skill level's overall accuracy matches Broadie "
-           "(2008) Table 2 (median miss from 100-150 yd); the miss pattern is assumed round, because "
-           "no published data gives its shape at this distance.")
+           "(2008) Table 2 (median miss from 100-150 yd); 'Don't know' assumes a round miss pattern, "
+           "because no published data gives its shape at this distance.")

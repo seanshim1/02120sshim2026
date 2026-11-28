@@ -35,3 +35,17 @@ def test_aim_moves_away_from_water_as_scatter_grows():
     assert all(b <= 0 for b in bests), bests
     assert all(np.diff(bests) <= 0), bests
     assert bests[-1] < bests[0], bests
+
+
+def test_sideways_misses_aim_further_from_side_water():
+    # Same accuracy, different shape: the water is to the side, so a golfer whose misses go
+    # more left/right must aim at least as far from it as one whose misses go short/long,
+    # and the most sideways shape strictly further than the most short/long one.
+    skill = "High amateur (97-120)"
+    ratios = sorted(r for r in shots.SHAPES.values() if r is not None)   # sideways -> short/long
+    bests = []
+    for ratio in ratios:
+        _, means = optimize.sweep(main.AIMS, skill, main.HOLE, ratio)
+        bests.append(optimize.best_aim(main.AIMS, means)[0])
+    assert all(np.diff(bests) >= 0), list(zip(ratios, bests))
+    assert bests[0] < bests[-1], list(zip(ratios, bests))

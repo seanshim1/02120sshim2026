@@ -4479,3 +4479,119 @@ One catch: `shots.py` contains **both** the B&K function and the calibration, so
 - **Leave out details the code already shows**, like function names.
 
 If you want, write a draft here and I'll give you feedback on it.
+
+**Student:** alright i pushed, what was next
+
+*Claude used Bash: `git log --oneline -5 2>/dev/null; git status -sb 2>/dev/null | head -5`*
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/app.py`*
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' def sub(path, old, new): s = open(path).read(); assert s.count(old) == 1,...`*
+
+**Claude:** My edit broke the quoting in the caption string. Fixing it:
+
+*Claude used Bash: `sed -n 72,77p app.py`*
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/app.py`*
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/app.py`*
+
+*Claude used Bash: `.venv/bin/python -c " from streamlit.testing.v1 import AppTest at = AppTest.from_file('app.py', defa...`*
+
+*Claude used Write: `/Users/seanshim/python/02120sshim2026/tests/test_shots.py`*
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/tests/test_optimize.py`*
+
+*Claude used Bash: `.venv/bin/python -m pytest tests/ -q 2>&1 | tail -2`*
+
+**Claude:** All **17 tests pass**. Now the "can it fail?" check: I'll break the calibration so it ignores the shape the user picks.
+
+*Claude used Bash: `.venv/bin/python -c " import sys, shots orig = shots.calibrate shots.calibrate = lambda skill, pin_y...`*
+
+**Claude:** Both shape tests caught the bug. The accuracy test still passed, which is correct, because ignoring the shape doesn't change the accuracy. Last piece, PLAN.md:
+
+*Claude used Bash: `grep -n '^4\. Calibrate\|^5\. Required\|Scoring on a real hole\|Par 3s first' PLAN.md`*
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' p = 'PLAN.md'; s = open(p).read() old4 = "4. Calibrate Am1/Am2/Am3 to the...`*
+
+**Claude:** The miss-shape feature is finished, and all **17 tests pass**.
+
+## What changed
+**1. The app has a "Your usual miss" dropdown** next to the skill level, with a help tooltip. It never changes the golfer's overall accuracy, only which way the misses go. For the high amateur:
+
+| Usual miss | Best aim | Flag costs |
+|---|---|---|
+| Mostly left/right | 18 yd left | 0.093 |
+| Don't know / About even | 14 yd left | 0.080 |
+| Mostly short/long | 9 yd left | 0.044 |
+| Very short/long | 5 yd left | 0.020 |
+
+**2. New tests:**
+- **`tests/test_shots.py`:**
+  - Every shape keeps Broadie's accuracy for every skill level.
+  - The shape comes out as asked (within 5%).
+- **`test_optimize.py`:** a golfer whose misses go more sideways never aims closer to the side water.
+- When I made the code ignore the shape on purpose, both shape tests failed, as they should.
+
+**3. PLAN.md:**
+- Step 4 is marked done, with the results and with why the shape can't be fitted.
+- The amateur greens-hit gap is listed as an **open** issue.
+- Measuring Figure 5 is listed as optional.
+- The **chip-simulation idea** is added to Phase 3, using the 20–60 yd data.
+
+## Commit
+Files: `app.py`, `tests/test_shots.py` (new), `tests/test_optimize.py`, `PLAN.md`.
+```
+git add app.py tests/test_shots.py tests/test_optimize.py PLAN.md
+git commit -m "your message"
+git push
+```
+After the push, check that the live app shows the new dropdown. Streamlit rebuilds it automatically.
+
+## Where Phase 1 stands
+| Step | Status |
+|---|---|
+| 1. Module split + tests | ✅ |
+| 2. R1 reproduction | ✅ |
+| 3. B&K shot model | ✅ |
+| 4. Calibrate amateurs | ✅ (greens-hit gap still open) |
+| 5. Required-behaviour tests | 2 of 3 done; the **"smooth curve"** test is left |
+
+Next would be that last test, which checks that common random numbers make the expected-strokes curve smooth. Then **Phase 2** (3-D flight: fade/draw, wind, air density).
+
+Dec 1 is 3 days away, and the **README write-up and the 5-minute video** are both due then. Tell me when you want to switch to those.
+
+**Student:** while i reveiw, can you double check if all our push and commits have gone through properly with all our changes
+
+*Claude used Bash: `git fetch -q 2>/dev/null; echo "== local vs GitHub"; git status -sb 2>/dev/null | head -1; echo "loc...`*
+
+*Claude used Bash: `echo "== differences between GitHub and your folder:"; git diff --stat origin/main 2>/dev/null; echo...`*
+
+*Claude used Bash: `git log --format='%h' --stat -3 origin/main 2>/dev/null | grep -E '^[0-9a-f]{7}$|journal'`*
+
+**Claude:** Your three commits went through, and GitHub matches your folder exactly, apart from the latest work you haven't committed yet.
+
+**On GitHub (`394fdf1`):**
+- No commits are waiting to be pushed.
+- All the model files are there: flight, shots, scoring, optimize and reproduce.
+- So are `app.py`, `main.py`, `plots.py`, `README.md` and `PLAN.md`.
+- The three images are in `figures/`, and the old copies at the root are gone, so the move went through as a move.
+- The build journal was included (in `be089b7`), and nothing in `journal/` is waiting.
+- The live app is up. I could only check that it answers and redirects the way public Streamlit apps do; I can't see the page itself from here.
+
+**Not on GitHub yet** (the miss-shape work I just finished):
+
+| File | Status |
+|---|---|
+| `app.py` | changed: the "Your usual miss" dropdown |
+| `tests/test_optimize.py` | changed: the sideways-miss test |
+| `PLAN.md` | changed: step 4 results, the open issue, the chip idea |
+| `tests/test_shots.py` | **new**, so git doesn't track it until you add it |
+
+When you've finished reviewing:
+```
+git add app.py tests/test_shots.py tests/test_optimize.py PLAN.md
+git commit -m "your message"
+git push
+```
+Once you've pushed, I can run this check again if you want.
