@@ -1,6 +1,7 @@
 """Tests for optimize.py: behaviour the best aim must show.
 
-No water -> aim at the centre; water on one side -> aim moves away as scatter grows.
+No water -> aim at the centre; water on one side -> aim moves away as scatter grows, and
+more so for sideways misses; common random numbers make neighbouring aims precise.
 """
 import numpy as np
 import main
@@ -35,6 +36,23 @@ def test_aim_moves_away_from_water_as_scatter_grows():
     assert all(b <= 0 for b in bests), bests
     assert all(np.diff(bests) <= 0), bests
     assert bests[-1] < bests[0], bests
+
+
+def test_common_random_numbers_make_neighbouring_aims_precise():
+    # Why sweep() reuses one seed for every aim: the difference between two aims 1 yd apart
+    # should vary much less from seed to seed with the same shots than with new shots for
+    # each aim. Measured over 20 seeds: 4-8x less spread for every skill level (but only
+    # ~1.2-1.6x for aims 10 yd apart, where most shots change lie anyway). Threshold 3x.
+    aims = np.array([-5.0, -6.0])
+    for name in SKILLS:
+        same, new = [], []
+        for seed in range(1, 21):
+            means = optimize.sweep(aims, name, main.HOLE, seed=seed)[1]
+            same.append(means[0] - means[1])
+            first = optimize.sweep(aims[:1], name, main.HOLE, seed=seed)[1][0]
+            second = optimize.sweep(aims[1:], name, main.HOLE, seed=1000 + seed)[1][0]
+            new.append(first - second)
+        assert np.std(new) > 3 * np.std(same), (name, np.std(new), np.std(same))
 
 
 def test_sideways_misses_aim_further_from_side_water():

@@ -4595,3 +4595,79 @@ git commit -m "your message"
 git push
 ```
 Once you've pushed, I can run this check again if you want.
+
+**Student:** check, then lets continue moving
+
+*Claude used Bash: `git fetch -q 2>/dev/null; git status -sb 2>/dev/null | head -3; git status --short 2>/dev/null; echo...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, optimize, main, shots aims = main.AIMS for skill in shots....`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, optimize, main, shots aims = main.AIMS valleys = lambda m:...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, optimize, main aims = np.array([0.0, -10.0]); skill = 'Hig...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, optimize, main, shots for gap in (1, 3, 10): aims = np.arr...`*
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/tests/test_optimize.py`*
+
+*Claude used Bash: `.venv/bin/python -m pytest tests/ -q 2>&1 | tail -1; .venv/bin/python -c " import sys, numpy as np, ...`*
+
+**Claude:** All **18 tests pass**. When I broke `sweep` on purpose so it draws new shots for every aim, the new test failed, so it's doing its job. Last, I'll update PLAN.md and the test file's description:
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' def sub(p, old, new): s = open(p).read(); assert s.count(old) == 1, old; ...`*
+
+**Claude:** The push check passed, and **Phase 1 is now complete**. All 18 tests pass.
+
+## Step 5: the smooth-curve test
+**What it checks:** why `optimize.sweep` gives every aim the **same** 4,000 random shots (common random numbers).
+
+**How:**
+1. For two aims **1 yd apart**, it measures the difference in average strokes over 20 different seeds, once with shared shots and once with fresh shots per aim.
+2. If sharing works, the difference barely changes between seeds.
+3. The test requires at least **3× less** variation. It measured **4–8×** for every skill level, and it fails if `sweep` stops sharing shots (I checked).
+
+**What we learned (good exam material):**
+- Shared shots help most for **neighbouring** aims: 4–8× less noise at 1 yd apart, but only about 1.2–1.6× at 10 yd.
+- That's exactly what's needed. Finding the best aim means comparing each aim with the one next to it, so the curve comes out smooth and the best aim stays stable.
+- Far-apart aims don't benefit much, because a 10-yd shift changes most shots' lie anyway.
+
+## Commit
+```
+git add PLAN.md tests/test_optimize.py
+git commit -m "your message"
+git push
+```
+
+## Phase 1 is complete
+| Step | |
+|---|---|
+| 1. Modules + tests | ✅ |
+| 2. R1: Broadie's 2.865 reproduced | ✅ |
+| 3. B&K shot model | ✅ |
+| 4. Amateurs calibrated + miss-shape input | ✅ (greens-hit gap still open) |
+| 5. Required-behaviour tests | ✅ |
+
+## Next in the plan: Phase 2 (physics upgrade)
+1. **3-D flight:** a tilted spin axis for fade/draw, and **wind** (drag and lift act on the ball's speed relative to the air). Checks:
+   - with no wind and no tilt, the result matches today's 2-D model exactly;
+   - a crosswind pushes the ball the right way.
+2. **Air density** from temperature, pressure and humidity. Check: warmer or lower-pressure air is thinner.
+3. Vectorized shots, the high-spin coefficients, and the patent's Table 5 flight check.
+
+**Deadline:** Dec 1 (final app, code, README write-up and the ≤5-minute video) is **3 days away**, and 3-D flight is a big piece of work. Do you want to start Phase 2 now, or spend some time on the README and video first?
+
+**Student:** so the smooth curve test checks if we have to use the same random seed to generate good comparisons?
+
+**Claude:** Yes, close. Here's a slightly more precise version.
+
+**It checks that using the same random shots for every aim actually does what we claim**: it makes the comparison between neighbouring aims much more precise than using fresh shots for each aim.
+
+The test runs the comparison both ways:
+1. **Same shots for both aims (our method):** the difference between aim −5 and aim −6 barely changes from one seed to the next.
+2. **Fresh shots for each aim:** the same difference jumps around 4–8× more, because part of it is just luck: one aim happened to get better random shots.
+
+It passes if (1) is at least 3× steadier than (2).
+
+**Why that matters:** the best aim is chosen by comparing nearby aims. If luck could make aim −6 look better than −5, the "best aim" would partly be chance. With shared shots, the only thing that differs between the two aims is the aim itself, like testing two targets with the exact same set of swings.
+
+So "we *have* to" is a bit strong. Without it the program still runs, but it would need far more shots to get an equally reliable best aim. The test confirms that the trick works and makes sure nobody removes it by accident.

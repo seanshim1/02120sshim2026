@@ -63,6 +63,7 @@ Goal: the smallest model that matches a published result, with tests.
    - Symmetric hole → aim at the centre line.
    - Water on one side → aim moves away, more for wider dispersion.
    - Common random numbers give a smooth curve of score against aim.
+   - [x] **All three done (Nov 27–28)** in `tests/test_optimize.py`. Finding for the CRN test: sharing shots cuts the seed-to-seed noise in the difference between aims 1 yd apart by 4–8×, but only ~1.2–1.6× for aims 10 yd apart (most shots change lie). It makes the curve smooth and the best aim stable; it doesn't make far-apart comparisons much more precise. A tiny second valley can still appear at the flat bottom of amateur curves (4,000 shots crossing the green edge and water line one at a time).
 
 ### Phase 2: Physics upgrade + something to show the TA (Nov 4–13 check-in; checkpoint 2 Tue Nov 10)
 1. 3-D flight: spin axis tilt for fade/draw, wind as the air velocity (drag and lift act on the velocity relative to the air), and air density from temperature, pressure and humidity.
