@@ -7,6 +7,8 @@ x = right of the target line, y = down the line, z = up.
     backspin the axis points along x and lift is straight up; tilting the axis makes part of
     the lift push sideways, which curves the ball (a fade or a draw).
 Drag and lift coefficients come from US Patent 6,729,976, looked up by spin ratio.
+Air density (rho) can be set from the weather with air_density(); the default RHO is the
+standard atmosphere at sea level, 15 C.
 Knows nothing about holes or scoring.
 
 Data: data/golf_project_data.xlsx (run from the repo root).
@@ -19,6 +21,8 @@ DATA = "data/golf_project_data.xlsx"
 MASS, DIAM, RHO, G = 0.04593, 0.04267, 1.225, 9.81   # ball (kg, m), air (kg/m^3), gravity
 AREA = math.pi * DIAM**2 / 4
 MPH, YD = 0.44704, 0.9144                            # mph -> m/s, yard -> m
+R_DRY, R_VAPOUR = 287.058, 461.495                   # gas constants of dry air, water vapour (J/(kg K))
+KELVIN, HPA = 273.15, 100.0                          # deg C -> K offset, hPa -> Pa
 
 aero = pd.read_excel(DATA, sheet_name="aero_coefficients")
 aero = aero[aero.ball == "prior_art"].groupby("spin_ratio")[["lift_coefficient", "drag_coefficient"]].mean()
@@ -26,7 +30,19 @@ SR, CL, CD = aero.index.to_numpy(), aero.lift_coefficient.to_numpy(), aero.drag_
 clubs = pd.read_excel(DATA, sheet_name="tour_clubs_2019").set_index("club")
 
 
-def trajectory(speed_mph, launch_deg, rpm, tilt_deg=0.0, wind_mph=(0.0, 0.0), air=True, dt=0.002):
+def air_density(temp_c, pressure_hpa, humidity_pct):
+    """Density of humid air (kg/m^3): the ideal gas law for the dry air plus the water vapour,
+        rho = p_dry / (R_DRY T) + p_vapour / (R_VAPOUR T).
+    The vapour pressure is humidity x saturation pressure (Tetens' formula, in Pa).
+    Water vapour is lighter than air (18 vs 29 g/mol), so humid air is THINNER than dry air."""
+    t = temp_c + KELVIN
+    p = pressure_hpa * HPA
+    saturation = 610.78 * np.exp(17.27 * temp_c / (temp_c + 237.3))
+    p_vapour = humidity_pct / 100 * saturation
+    return (p - p_vapour) / (R_DRY * t) + p_vapour / (R_VAPOUR * t)
+
+
+def trajectory(speed_mph, launch_deg, rpm, tilt_deg=0.0, wind_mph=(0.0, 0.0), rho=RHO, air=True, dt=0.002):
     """Step the ball through the air; return its path as three arrays in yards:
     right of the line, down the line, and height. The last point is where it lands.
 
@@ -34,6 +50,7 @@ def trajectory(speed_mph, launch_deg, rpm, tilt_deg=0.0, wind_mph=(0.0, 0.0), ai
               (a fade for a right-handed golfer); negative curves left (a draw).
     wind_mph: (right, forward) wind velocity. (5, 0) blows left-to-right at 5 mph;
               (0, -10) is a 10 mph headwind. Same wind at every height (an assumption).
+    rho:      air density (kg/m^3); see air_density().
     """
     v = speed_mph * MPH
     launch = math.radians(launch_deg)
@@ -51,7 +68,7 @@ def trajectory(speed_mph, launch_deg, rpm, tilt_deg=0.0, wind_mph=(0.0, 0.0), ai
             s = math.sqrt(ux * ux + uy * uy + uz * uz)
             sr = w * DIAM / 2 / s
             cl, cd = np.interp(sr, SR, CL), np.interp(sr, SR, CD)
-            q = 0.5 * RHO * AREA * s * s / MASS      # (force per unit coefficient) / mass
+            q = 0.5 * rho * AREA * s * s / MASS      # (force per unit coefficient) / mass
             # lift direction: spin axis x relative velocity = (-kz*uy, kz*ux - kx*uz, kx*uy)
             lx, ly, lz = -kz * uy, kz * ux - kx * uz, kx * uy
             n = math.sqrt(lx * lx + ly * ly + lz * lz)
@@ -65,20 +82,20 @@ def trajectory(speed_mph, launch_deg, rpm, tilt_deg=0.0, wind_mph=(0.0, 0.0), ai
     return np.array(path).T / YD
 
 
-def landing(speed_mph, launch_deg, rpm, tilt_deg=0.0, wind_mph=(0.0, 0.0), air=True, dt=0.002):
+def landing(speed_mph, launch_deg, rpm, tilt_deg=0.0, wind_mph=(0.0, 0.0), rho=RHO, air=True, dt=0.002):
     """Where the ball lands: (yards right, yards forward). The last point of trajectory()."""
-    xs, ys, _ = trajectory(speed_mph, launch_deg, rpm, tilt_deg, wind_mph, air, dt)
+    xs, ys, _ = trajectory(speed_mph, launch_deg, rpm, tilt_deg, wind_mph, rho, air, dt)
     return xs[-1], ys[-1]
 
 
-def carry_yards(speed_mph, launch_deg, rpm, air=True, dt=0.002):
+def carry_yards(speed_mph, launch_deg, rpm, rho=RHO, air=True, dt=0.002):
     """Carry (yards down the line) of a straight shot in still air."""
-    return landing(speed_mph, launch_deg, rpm, air=air, dt=dt)[1]
+    return landing(speed_mph, launch_deg, rpm, rho=rho, air=air, dt=dt)[1]
 
 
-def carry_curve(launch_deg, rpm, speeds):
+def carry_curve(launch_deg, rpm, speeds, rho=RHO):
     """Carry (yards) at each ball speed in `speeds`, for one launch angle and spin."""
-    return np.array([carry_yards(s, launch_deg, rpm) for s in speeds])
+    return np.array([carry_yards(s, launch_deg, rpm, rho) for s in speeds])
 
 
 def speed_for_carry(target_yards, speeds, carries):

@@ -1,7 +1,7 @@
 """Tests for flight.py: the ball-flight physics.
 
-No-air formula, PGA Tour driver carry, the 9-iron speed lookup round trip, and the 3-D
-behaviour: wind and spin-axis tilt push the ball the right way.
+No-air formula, PGA Tour driver carry, the 9-iron speed lookup round trip, the 3-D
+behaviour (wind and spin-axis tilt push the ball the right way), and air density.
 """
 import math
 import flight
@@ -75,3 +75,34 @@ def test_tilted_spin_axis_curves_the_ball():
     assert fade[0] > 0
     assert abs(fade[0] + draw[0]) < 1e-9
     assert fade[1] < nine_iron()[1]
+
+
+# ---- air density ----
+
+def test_standard_atmosphere_density():
+    # Published standard: dry air at 15 C and 1013.25 hPa has density 1.225 kg/m^3.
+    assert abs(flight.air_density(15, 1013.25, 0) - 1.225) < 0.001
+
+
+def test_air_thins_when_warm_low_pressure_or_humid():
+    # Ideal gas: density falls as temperature rises and as pressure falls. Water vapour is
+    # lighter than dry air, so humid air is thinner than dry air at the same T and p.
+    d = flight.air_density
+    assert d(35, 1013, 50) < d(0, 1013, 50)
+    assert d(15, 980, 50) < d(15, 1030, 50)
+    assert d(30, 1013, 100) < d(30, 1013, 0)
+
+
+def test_zero_density_is_no_air():
+    # Hand-solvable: with rho = 0 there is no drag or lift, so the flight must be exactly
+    # the no-air one.
+    assert flight.landing(106.4, NINE.launch_angle_deg, NINE.spin_rate_rpm, rho=0.0) == \
+        flight.landing(106.4, NINE.launch_angle_deg, NINE.spin_rate_rpm, air=False)
+
+
+def test_thinner_air_carries_further():
+    # Less dense air means less drag (and less lift); for these launch conditions the drag
+    # saving wins, so the ball carries further, e.g. on a warm day at South Park.
+    thick, thin = (flight.carry_yards(106.4, NINE.launch_angle_deg, NINE.spin_rate_rpm, rho=r)
+                   for r in (1.225, 1.12))
+    assert thin > thick

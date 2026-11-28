@@ -4775,3 +4775,79 @@ git push
 ```
 
 **Next:** air density, or connecting wind and fade/draw to the app?
+
+**Student:** lets do air density
+
+**Claude:** Air density is next. The plan:
+1. A function `air_density(temperature, pressure, humidity)` using the standard physics formula.
+2. A new `rho` input to `trajectory()`, so drag and lift use it. The default stays 1.225, so nothing changes unless you ask.
+3. Checks:
+   - **Hand-solvable:** 15 °C, sea-level pressure, dry air → 1.225 kg/m³, the international standard atmosphere.
+   - The PLAN's requirement: warmer or lower-pressure air is thinner.
+   - A surprising one: **humid air is *thinner* than dry air.**
+
+Let me see whether the data workbook already has the constants:
+
+*Claude used Bash: `.venv/bin/python -c " import pandas as pd print(pd.read_excel('data/golf_project_data.xlsx', 'physic...`*
+
+**Claude:** The weather file already gives **surface pressure at the course** (352 m elevation), so we don't need a separate altitude formula: pressure from the data already includes the elevation. Now the code:
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' p = 'flight.py'; s = open(p).read() def sub(old, new, count=1): global s ...`*
+
+*Claude used Bash: `.venv/bin/python -c " import flight, numpy as np, pandas as pd d = flight.air_density print('standar...`*
+
+*Claude used Bash: `head -6 data/external/openmeteo_weather/open_meteo_south_park_hourly_2021_2025.csv`*
+
+*Claude used Bash: `.venv/bin/python -c " import flight, numpy as np, pandas as pd w = pd.read_csv('data/external/openme...`*
+
+**Claude:** A useful error: `math.exp` only accepts single numbers, so `air_density` fails on a whole column of weather data. Switching to `np.exp` makes it work for one value or thousands:
+
+*Claude used Bash: `sed -i '' 's/ saturation = 610.78 \* math.exp(17.27/ saturation = 610.78 * np.exp(17.27/' flight.py ...`*
+
+*Claude used Bash: `cat >> tests/test_flight.py <<'EOF' # ---- air density ---- def test_standard_atmosphere_density(): ...`*
+
+**Claude:** All **27 tests pass**. With the two gas constants swapped on purpose, both density tests failed. Recording it in PLAN.md:
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' p='PLAN.md'; s=open(p).read() old = " - [ ] Air density (temperature, pre...`*
+
+**Claude:** Air density is done, and all **27 tests pass**.
+
+## What I added to [flight.py](flight.py)
+**`air_density(temp_c, pressure_hpa, humidity_pct)`** applies the ideal gas law to the two parts of the air:
+```
+ρ = p_dry / (R_dry · T)  +  p_vapour / (R_vapour · T)
+```
+- **Hotter air (larger T)** → lower density.
+- **Lower pressure (higher elevation, or a low-pressure day)** → lower density.
+- **Humid air** → *lower* density. Water vapour molecules (18 g/mol) are lighter than the nitrogen and oxygen they replace (about 29 g/mol). That surprises most people, so it's a good exam point.
+
+The flight functions now take **`rho`**. It defaults to 1.225, so every existing result stays the same until we pass in real weather.
+
+## Checks
+| Check | Result |
+|---|---|
+| Standard atmosphere (15 °C, 1013.25 hPa, dry) | **1.2250** kg/m³, the published value ✓ |
+| Warmer, lower pressure, humid → thinner | all three ✓ |
+| ρ = 0 → exactly the no-air flight (hand-solvable) | identical ✓ |
+| Thinner air → longer carry | ✓ |
+| Gas constants swapped on purpose | caught ✓ |
+
+## Real result for South Park
+From the downloaded weather (daytime, April–October 2021–2025):
+- The air is typically **6.5% thinner** than the sea-level standard, mostly because of the 352 m elevation.
+- A **9-iron carries about 3.5 yd further** (153.5 vs 150), and a driver about 6 yd further.
+- From the densest to the thinnest typical day, a 9-iron's carry changes by only **about 4 yd**. Elevation changes *between* holes (66 m) will probably matter more.
+
+## Commit
+```
+git add flight.py tests/test_flight.py PLAN.md
+git commit -m "your message"
+git push
+```
+
+## Phase 2, step 1 is done
+The physics now has **fade/draw, wind and air density**. None of these reach the **app or the best-aim results** yet. The natural next step, and the one the PLAN.md app goal needs, is:
+- **Connect them to the shots and the app:** sliders for wind and fade/draw (and optionally temperature).
+- **The sub-question 2 check:** a crosswind or fade should shift the best aim by about the amount the ball curves. For example, a 10 mph crosswind drifts the 9-iron 10.2 yd, so the best aim should move about 10 yd upwind.
+
+Shall I do that next?
