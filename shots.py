@@ -34,14 +34,26 @@ SHORT_GAME_RATIO = {"Tour pro": 1.5, "Low amateur (70-83)": 3.2,
 
 
 @functools.lru_cache
-def nine_iron(pin_y):
-    """Carry as a function of ball speed for a 9-iron's launch and spin, and the ball
-    speed whose carry is exactly pin_y yards."""
+def conditions(pin_y, tilt_deg=0.0, wind_mph=(0.0, 0.0), rho=flight.RHO):
+    """A 9-iron in these conditions, tabulated against ball speed once, then interpolated:
+    carry_of_speed (yards down the line), drift_of_speed (yards right, from wind and curve),
+    and base_speed, the speed whose carry in these conditions is exactly pin_y yards (the
+    golfer allows for the wind in distance, e.g. more club into a headwind)."""
     nine = flight.clubs.loc["9 Iron"]
     speeds = np.linspace(40, 160, 49)                # 2.5 mph steps; wide enough that wild shots are not clamped
-    carries = flight.carry_curve(nine.launch_angle_deg, nine.spin_rate_rpm, speeds)
+    landings = np.array([flight.landing(s, nine.launch_angle_deg, nine.spin_rate_rpm, tilt_deg, wind_mph, rho)
+                         for s in speeds])
+    drifts, carries = landings[:, 0], landings[:, 1]
     carry_of_speed = lambda s: np.interp(s, speeds, carries)
-    return carry_of_speed, flight.speed_for_carry(pin_y, speeds, carries)
+    drift_of_speed = lambda s: np.interp(s, speeds, drifts)
+    return carry_of_speed, drift_of_speed, flight.speed_for_carry(pin_y, speeds, carries)
+
+
+def nine_iron(pin_y):
+    """Carry as a function of ball speed for a 9-iron in still, standard air, and the ball
+    speed whose carry is exactly pin_y yards."""
+    carry_of_speed, _, base_speed = conditions(pin_y)
+    return carry_of_speed, base_speed
 
 
 def circular_points(pin, sigma, rng, n=SHOTS):
@@ -61,12 +73,19 @@ def bk_points(distance, sigma_dir_deg, sigma_dist, rng, n=SHOTS):
     return np.column_stack([length * np.sin(alpha), length * np.cos(alpha)])
 
 
-def landing_points(aim_x, pin_y, dir_sd, speed_sd, rng, carry_of_speed, base_speed, n=SHOTS):
-    """n random shots aimed at (aim_x, pin_y), with errors in direction and ball speed."""
+def landing_points(aim_x, pin_y, dir_sd, speed_sd, rng, carry_of_speed, base_speed, n=SHOTS,
+                   drift_of_speed=None):
+    """n random shots aimed at (aim_x, pin_y), with errors in direction and ball speed.
+    Each shot flies `dist` along its starting direction and drifts `side` yards to the right
+    of it (wind, curve); then that (side, dist) is rotated by the starting angle. The wind is
+    taken relative to the target line for every shot (start angles are only a few degrees)."""
     aim_angle = math.atan2(aim_x, pin_y)
     angle = aim_angle + np.radians(rng.normal(0, dir_sd, n))
-    dist = carry_of_speed(base_speed * (1 + rng.normal(0, speed_sd, n)))
-    return np.column_stack([dist * np.sin(angle), dist * np.cos(angle)])
+    speed = base_speed * (1 + rng.normal(0, speed_sd, n))
+    dist = carry_of_speed(speed)
+    side = 0.0 if drift_of_speed is None else drift_of_speed(speed)
+    return np.column_stack([dist * np.sin(angle) + side * np.cos(angle),
+                            dist * np.cos(angle) - side * np.sin(angle)])
 
 
 @functools.lru_cache

@@ -1,7 +1,8 @@
 """Tests for optimize.py: behaviour the best aim must show.
 
 No water -> aim at the centre; water on one side -> aim moves away as scatter grows, and
-more so for sideways misses; common random numbers make neighbouring aims precise.
+more so for sideways misses; common random numbers make neighbouring aims precise;
+crosswind and fade/draw shift the best aim by the amount of drift.
 """
 import numpy as np
 import main
@@ -67,3 +68,19 @@ def test_sideways_misses_aim_further_from_side_water():
         bests.append(optimize.best_aim(main.AIMS, means)[0])
     assert all(np.diff(bests) >= 0), list(zip(ratios, bests))
     assert bests[0] < bests[-1], list(zip(ratios, bests))
+
+
+def test_curve_and_crosswind_shift_aim_by_the_drift():
+    # Sub-question 2 check: on a symmetric hole (no water), the best aim must cancel the
+    # ball's sideways drift, so it moves by the amount of curve, the other way. Tolerance
+    # 2 yd: the curve is flat near its bottom (see the no-water test above).
+    dry = {"pin": (0, 150), "green_radius": 14, "water_x": np.inf}
+    aims = np.arange(-30, 31, 1.0)
+    for kwargs in ({"wind_mph": (10, 0)}, {"wind_mph": (-10, 0)}, {"tilt_deg": 10}, {"tilt_deg": -10}):
+        _, drift_of_speed, base_speed = shots.conditions(150, kwargs.get("tilt_deg", 0.0),
+                                                         kwargs.get("wind_mph", (0.0, 0.0)))
+        drift = float(drift_of_speed(base_speed))
+        for name in SKILLS:
+            _, means = optimize.sweep(aims, name, dry, **kwargs)
+            aim, _ = optimize.best_aim(aims, means)
+            assert abs(aim + drift) <= 2, (kwargs, name, aim, drift)

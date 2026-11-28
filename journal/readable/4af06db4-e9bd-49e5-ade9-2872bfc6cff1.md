@@ -4851,3 +4851,73 @@ The physics now has **fade/draw, wind and air density**. None of these reach the
 - **The sub-question 2 check:** a crosswind or fade should shift the best aim by about the amount the ball curves. For example, a 10 mph crosswind drifts the 9-iron 10.2 yd, so the best aim should move about 10 yd upwind.
 
 Shall I do that next?
+
+**Student:** yes
+
+**Claude:** Here's how the conditions will feed into the shot model:
+
+1. **For each condition** (wind, curve, air density), tabulate both the **forward carry** *and* the **sideways drift** against ball speed. Right now we only tabulate carry.
+2. **Each random shot** starts off line by its direction error. Its drift is then added *perpendicular to its own starting direction*, and the whole flight is rotated by the start angle.
+3. **The golfer allows for wind in distance.** The intended ball speed is the one whose carry *in these conditions* reaches the pin, like taking one more club into a headwind. **Sideways** allowance is left to the optimizer to find, and that's exactly sub-question 2.
+4. **The skill calibration stays in still air.** A golfer's accuracy is part of their skill; the weather is applied on top.
+
+Starting with `shots.py`:
+
+*Claude used Bash: `sed -n '/^@functools.lru_cache/,/^def circular_points/p' shots.py; sed -n '/^def landing_points/,/^@...`*
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' p = 'shots.py'; s = open(p).read() def sub(old, new): global s assert s.c...`*
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' p = 'optimize.py'; s = open(p).read() s = s.replace("import numpy as np\n...`*
+
+*Claude used Bash: `cat >> tests/test_optimize.py <<'EOF' def test_curve_and_crosswind_shift_aim_by_the_drift(): # Sub-q...`*
+
+**Claude:** All **28 tests pass**. The new test also catches the exact mistake I nearly made a moment ago (drift computed but never passed on). Now the app:
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/app.py`*
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' p = 'app.py'; s = open(p).read() def sub(old, new): global s assert s.cou...`*
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' p='PLAN.md'; s=open(p).read() old = "2. Run all shots at once with numpy ...`*
+
+**Claude:** Wind, fade/draw and air density now flow through the whole model and into the app. All **28 tests pass**, and still-air results are unchanged.
+
+## How it works
+1. **`shots.conditions()`** tabulates, for a 9-iron in the chosen wind, curve and air, both how far the ball goes **and how far it drifts sideways** at each ball speed. It's computed once per set of conditions and remembered.
+2. **`landing_points`** adds each shot's drift **perpendicular to its own starting direction**. A shot that starts 3° left still gets blown or curved to its right.
+3. **The golfer allows for wind in distance.** The intended ball speed is the one that carries to the pin in those conditions, like taking more club into a headwind. The **sideways** allowance is what the optimizer finds.
+4. **Accuracy (skill) stays calibrated in still air**, and the weather is applied on top.
+
+## Sub-question 2 is answered, and the check passes
+CLAUDE.md asks: *does a fade/draw or crosswind shift the best aim by the amount of curve?*
+- On a hole with no water, a 10 mph crosswind (10.2 yd drift) or a 10° fade (10.7 yd) moves the best aim **9–12 yd the other way** for every skill level. **Yes**, and it's now a test.
+- With water on the right, the effects **add up**. The high amateur aims 14 yd left in still air, **24 yd** with the wind blowing toward the water, and **3 yd** with it blowing away.
+
+## The app
+A **"Conditions"** panel with:
+- **Crosswind** slider (−15 to +15 mph)
+- **Into / with the wind** slider (headwind / tailwind)
+- **Shot curve** slider (draw to fade)
+- **Air** choice: standard, or South Park's typical (thinner) air
+
+The aim range is now 30 yd either way, because wind can push the best aim beyond the old 20 yd.
+
+**Assumptions to put in the README:**
+- The golfer knows the wind exactly.
+- The wind is the same at every height.
+- The direction spread doesn't change in wind.
+
+## Commit
+```
+git add shots.py optimize.py app.py tests/test_optimize.py PLAN.md
+git commit -m "your message"
+git push
+```
+The live app will update with the new panel after the push.
+
+## Where we are
+**Phase 2:** 3-D flight ✅, air density ✅, connected to the app ✅. Still on the list:
+- vectorizing the shots (speed)
+- the high-spin coefficients
+- the patent's Table 5 flight check
+
+**Dec 1 (in 3 days):** the README write-up and the ≤5-minute video. The app now shows all three sub-questions' ideas on the test hole, so this is a good point to switch to those whenever you want.

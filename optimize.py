@@ -4,19 +4,22 @@ Uses the same random shots (one seed) for every aim: common random numbers. Then
 differences between aims come from the aim, not from luck, and the curve is smooth.
 """
 import numpy as np
+import flight
 import scoring
 import shots
 
 
-def sweep(aims, skill, hole, ratio=None, seed=1):
+def sweep(aims, skill, hole, ratio=None, seed=1, tilt_deg=0.0, wind_mph=(0.0, 0.0), rho=flight.RHO):
     """Landing points and average strokes to finish at each aim in `aims` (yards left/right
     of the pin), for one skill level in shots.SKILLS on `hole`. `ratio` is the miss shape
-    (depth / width); None uses shots.DEFAULT_RATIO."""
+    (depth / width); None uses shots.DEFAULT_RATIO. tilt_deg, wind_mph and rho are the shot
+    curve and the weather (see flight.trajectory); the skill calibration stays in still air."""
     pin_y = hole["pin"][1]
     dir_sd, speed_sd = shots.calibrate(skill, pin_y, ratio)
-    carry_of_speed, base_speed = shots.nine_iron(pin_y)
+    carry_of_speed, drift_of_speed, base_speed = shots.conditions(pin_y, tilt_deg, tuple(wind_mph), rho)
     clouds = [shots.landing_points(a, pin_y, dir_sd, speed_sd, np.random.default_rng(seed),
-                                   carry_of_speed, base_speed) for a in aims]
+                                   carry_of_speed, base_speed, drift_of_speed=drift_of_speed)
+              for a in aims]
     means = np.array([scoring.strokes_to_finish(p, hole).mean() for p in clouds])
     return clouds, means
 

@@ -1,7 +1,8 @@
 """Web app (live at https://golf-aim.streamlit.app/): where to aim a 150-yd approach near water.
 
-Pick a skill level, your usual miss shape, and an aim point. The app simulates the shots, scores them, and shows
-the best aim and how much aiming at the flag costs. All the science comes from the other
+Pick a skill level, your usual miss shape, the conditions (wind, shot curve, air) and an
+aim point. The app simulates the shots, scores them, and shows the best aim and how much
+aiming at the flag costs. All the science comes from the other
 modules (flight, shots, scoring, optimize, main); this file only wires them to widgets
 and figures.
 
@@ -12,19 +13,24 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import streamlit as st
+import flight
 import main
 import optimize
 import plots
 import shots
 
-AIMS = main.AIMS
+AIMS = np.arange(-30, 31, 1.0)                       # wider than main.AIMS: wind and curve move the best aim
+AIRS = {"Standard (sea level, 15 °C)": flight.RHO,
+        # Median daytime air density at South Park, Apr-Oct 2021-2025, from the Open-Meteo
+        # data via flight.air_density (see PLAN.md, Phase 2).
+        "South Park, typical day (6.5% thinner)": 1.146}
 
 
 @st.cache_data
-def sweep(name, ratio):
-    """optimize.sweep for one skill level and miss shape, computed once and remembered
+def sweep(name, ratio, cross, head, tilt, rho):
+    """optimize.sweep for one combination of inputs, computed once and remembered
     (Streamlit re-runs this whole file every time a widget changes)."""
-    return optimize.sweep(AIMS, name, main.HOLE, ratio)
+    return optimize.sweep(AIMS, name, main.HOLE, ratio, tilt_deg=tilt, wind_mph=(cross, head), rho=rho)
 
 
 st.set_page_config(page_title="Where should a golfer aim?", layout="wide")
@@ -38,7 +44,17 @@ name = left.selectbox("Skill level", list(shots.SKILLS), index=len(shots.SKILLS)
 shape = right.selectbox("Your usual miss", list(shots.SHAPES),
                         help="Do your misses usually go left/right, or short/long? Your overall "
                              "accuracy stays the same; this only changes which way the misses go.")
-clouds, means = sweep(name, shots.SHAPES[shape])
+with st.expander("Conditions: wind, shot curve, air", expanded=True):
+    w1, w2, w3, w4 = st.columns(4)
+    cross = w1.slider("Crosswind (mph)", -15, 15, 0,
+                      help="Positive blows left to right, toward the water.")
+    head = w2.slider("Into / with the wind (mph)", -15, 15, 0,
+                     help="Negative is a headwind, positive a tailwind. You allow for it in distance "
+                          "(more club into the wind), so it changes how far shots scatter, not where you aim.")
+    tilt = w3.slider("Shot curve: draw (-) / fade (+)", -15, 15, 0,
+                     help="Spin-axis tilt in degrees. 10 degrees curves a 150-yd 9-iron about 10 yd.")
+    rho = AIRS[w4.radio("Air", list(AIRS))]
+clouds, means = sweep(name, shots.SHAPES[shape], cross, head, tilt, rho)
 best = means.argmin()
 flag = means[AIMS == 0][0]
 aim = st.slider("Your aim (yards from the pin; negative = left, away from the water)",
@@ -69,7 +85,9 @@ ax2.legend()
 fig.tight_layout()
 st.pyplot(fig)
 
-st.caption("Model notes: ball flight from flight.py (drag and backspin lift, 9-iron launch and spin). "
+st.caption("Model notes: ball flight from flight.py (3-D: drag, spin lift, wind, air density; "
+           "9-iron launch and spin). The golfer is assumed to know the wind exactly; the same wind "
+           "blows at every height. "
            "Scoring uses PGA Tour strokes-to-finish tables (Broadie 2012) for every skill level, "
            "which is an assumption for amateurs. Each skill level's overall accuracy matches Broadie "
            "(2008) Table 2 (median miss from 100-150 yd); 'Don't know' assumes a round miss pattern, "
