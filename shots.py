@@ -25,6 +25,12 @@ def nine_iron(pin_y):
     return carry_of_speed, flight.speed_for_carry(pin_y, speeds, carries)
 
 
+def circular_points(pin, sigma, rng, n=SHOTS):
+    """n landing spots scattered around the pin: x and y errors are each normal with
+    standard deviation sigma (yards). Used for reproducing Broadie's baseline (R1)."""
+    return np.column_stack([pin[0] + rng.normal(0, sigma, n), pin[1] + rng.normal(0, sigma, n)])
+
+
 def landing_points(aim_x, pin_y, dir_sd, speed_sd, rng, carry_of_speed, base_speed, n=SHOTS):
     """n random shots aimed at (aim_x, pin_y), with errors in direction and ball speed."""
     aim_angle = math.atan2(aim_x, pin_y)

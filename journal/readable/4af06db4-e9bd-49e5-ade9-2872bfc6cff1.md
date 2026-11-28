@@ -3607,3 +3607,230 @@ Shall we start R1 once you've pushed?
 **In one sentence:** the shot and aiming code moved into their own modules so there's one copy instead of three, and two tests now check the aiming behaves sensibly.
 
 Write the commit message in your own words.
+
+**Student:** ok, as for the project, don't shange anything from our original plan. Let me know what we need to build next
+
+**Claude:** Understood: we'll keep the original plan as it is. Following PLAN.md in order, the rest of **Phase 1** comes next.
+
+## Next: Phase 1, step 2, Reproduction R1
+**Goal:** show that our model can reproduce a number Broadie published. This is the first time we'd match a published **result**, not just inputs.
+
+**The idea, simply:**
+1. Broadie (2012) says a PGA pro **125 yd** from the pin, on the fairway, takes **2.865 strokes** on average to finish the hole.
+2. Broadie (2008) says how accurate pros are from 100–150 yd: they hit **85% of greens**, and the typical shot finishes **5.4%** of the starting distance from the pin (about 6.75 yd from 125 yd).
+3. We tune our pro's shot spread until our simulated shots match those two accuracy stats.
+4. Then we score those shots: **1** (the shot itself) **+ the average strokes left after it**. If our model is consistent, that should come out close to **2.865**.
+5. Repeat at **100 and 150 yd**, and check how much the answer changes if the green-size assumption changes.
+
+An earlier quick feasibility test gave **2.870 vs 2.865**, so we expect this to work.
+
+**What we'll build:**
+- A small function that measures **% greens hit** and the **typical remaining distance** from a set of landing spots.
+- A **fitted pro spread** that matches 85% and 5.4%.
+- A test: the pro from 125 yd gives 2.865, within a tolerance we'll choose together.
+
+## After that, still Phase 1
+- **Step 3:** switch to Broadie & Ko's shot model (a direction error, plus a distance error that grows with distance).
+- **Step 4:** fit the three amateur groups the same way (63/46/25% greens).
+- **Step 5:** the required-behaviour tests. Two are done; the "smooth curve" test remains.
+
+Then Phase 2 (3-D flight, wind, fade/draw), Phase 3 (South Park holes), and Phase 4 (results).
+
+**One timing fact, so it's in front of you:** Dec 1 (the final app, code, README and video) is 3 days away. We'll follow the plan in order. Tell me if you want to set aside time for the README and video before Dec 1.
+
+**First, a quick question before we build R1:** in your own words, why do we add **1** to the average strokes left after the shot?
+
+**Student:** answer: because we just simulated out first shot, our total strokes would be avg strokes left + the one we just hit. 
+
+if this is correct, build R1 fully, and update me on how it works when compelte
+
+**Claude:** Your answer is right: the total is the shot we just hit plus the average strokes still needed afterwards.
+
+Building R1 now. First I'll look at the published numbers we're matching.
+
+*Claude used Bash: `.venv/bin/python -c " import pandas as pd x = pd.ExcelFile('data/golf_project_data.xlsx'); print(x.s...`*
+
+*Claude used Bash: `grep -o '2\.870[^"]\{0,300\}' journal/readable/*.md ~/.claude/projects/-Users-seanshim-python-02120s...`*
+
+*Claude used Bash: `grep -n -B30 '2.870\*\*, against' journal/readable/4af06db4-e9bd-49e5-ade9-2872bfc6cff1.md | grep -i...`*
+
+*Claude used Bash: `sed -n 460,470p journal/readable/4af06db4-e9bd-49e5-ade9-2872bfc6cff1.md`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, scoring s = scoring.strokes for D in (100, 125, 150): sigm...`*
+
+**Claude:** The prototype works. Before choosing a test tolerance, I want to know two things: how big a *real* mistake would be, and how much the green-size assumption moves the answer.
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, scoring s = scoring.strokes; D=125 sigma = 0.054*D/np.sqrt...`*
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/shots.py`*
+
+*Claude used Write: `/Users/seanshim/python/02120sshim2026/reproduce.py`*
+
+*Claude used Write: `/Users/seanshim/python/02120sshim2026/tests/test_reproduce.py`*
+
+*Claude used Bash: `.venv/bin/python reproduce.py 2>&1 | grep -v Warn && .venv/bin/python -m pytest tests/ -q 2>&1 | tai...`*
+
+**Claude:** All **11 tests pass**. Let me prove the R1 test can fail. I'll score misses with the fairway column instead of rough, in memory only, and run it again:
+
+*Claude used Bash: `.venv/bin/python -c " import sys, scoring; scoring.strokes['rough'] = scoring.strokes['fairway'] # d...`*
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/PLAN.md`*
+
+**Claude:** R1 is built and passes: **our model reproduces Broadie's published numbers.** All 11 tests pass. Nothing is committed yet.
+
+## The idea
+Broadie published two separate facts about PGA pros:
+- **Fact A** (2008, Table 2): from 100–150 yd, pros hit **85%** of greens, and their typical shot finishes **5.4%** of the distance from the pin.
+- **Fact B** (2012, Table 9): from 125 yd on the fairway, pros take **2.865** strokes on average to finish.
+
+If our model is right, then shots **with Fact A's accuracy**, scored with our scoring code, should give back **Fact B**.
+
+## How the code works ([reproduce.py](reproduce.py))
+1. **`fit_circular(distance)`** turns Fact A into a shot spread, **solved by hand, with no trial and error**:
+   - The spread σ is chosen so the median miss is 5.4% of the distance (5.73 yd at 125 yd).
+   - The green radius is chosen so exactly 85% of shots land on it (11.17 yd).
+   - The test checks both numbers against a hand calculation.
+2. **`shots.circular_points`** scatters 200,000 shots around the pin with that spread. Each shot misses by a random amount left/right and a random amount short/long.
+3. **`simulate(distance)`** scores every landing spot with `scoring.py` (putts on the green, rough off it), takes the average, and **adds 1** for the approach shot itself. That's the part you explained correctly.
+4. **`broadie_table(distance)`** reads Broadie's answer. Table 9 only has rows every 20 yd, so 125 yd is read *between* the 120 and 140 yd rows.
+
+## Results (`python reproduce.py`)
+| From | Our model | Broadie | Difference |
+|---|---|---|---|
+| 100 yd | 2.791 | 2.800 | −0.009 |
+| 125 yd | 2.867 | 2.865 | +0.002 |
+| 150 yd | 2.928 | 2.945 | −0.017 |
+
+All three are within **0.02 strokes**, the test's tolerance. A real bug, like scoring misses as fairway, fails it; I checked that.
+
+**Green size matters.** Making the green 1 yd bigger or smaller changes the answer by about 0.02 strokes. The report prints this sensitivity, which PLAN.md asked for.
+
+## Assumptions (these go in the README)
+- Shots scatter equally in every direction (a circle).
+- The green is a circle centred on the pin.
+- Every miss is scored as rough.
+- The same 85% / 5.4% stats are used at 100, 125 and 150 yd. That's probably why 150 yd is the furthest off: real pros are less accurate from 150 than from 100.
+
+## Files
+- **New:** `reproduce.py`, `tests/test_reproduce.py`
+- **Changed:** `shots.py` (added `circular_points`), `PLAN.md` (R1 marked done)
+
+**Commit** from the VS Code terminal, with your own message:
+```
+git add reproduce.py tests/test_reproduce.py shots.py PLAN.md
+git commit -m "<your message>"
+git push
+```
+
+**Next in PLAN.md:** Phase 1, step 3, which swaps the circular scatter for Broadie & Ko's shot model (a direction error, plus a distance error).
+
+One simple check question: in your own words, what would it mean if our model had given **3.2** at 125 yd instead of 2.867?
+
+**Student:** if we choose the green size by whatever circle includes 85 % of the shots, wouldn't the test always succeed?
+
+**Claude:** Good catch. **Half of R1 is circular, and you've spotted which half.** The other half isn't. Let me show the difference with numbers.
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, reproduce as r for label, g, m in [('Pro1 (the real stats)...`*
+
+**Claude:** ## The part that always succeeds
+`test_fitted_scatter_reproduces_broadie_accuracy` checks that 85% of shots land on the green. **That test can't fail scientifically**, because we built the green to hold 85% of the shots. It only checks that the **code** matches the **formula**: if I'd mistyped the formula, the simulated percentage would come out wrong. It's a check on the code, not on the science, and the docstring should say so plainly.
+
+## The part that can fail
+`test_r1_matches_broadie_table_9` compares against **2.865**, and nothing in the fitting ever looks at that number:
+- The spread and the green size come from **Fact A** only (85% greens, 5.4% median).
+- The 2.865 comes from a **different table** (Fact B).
+- Getting from one to the other goes through our putting table and rough table.
+
+Whether the two agree isn't decided in advance. To prove it, I gave the same code **different accuracy stats**. Each one still matches *its own* greens % exactly, yet the final answer moves:
+
+| Accuracy put in | Greens hit | Expected from 125 yd | vs 2.865 |
+|---|---|---|---|
+| **Pro1 (Broadie's real pro stats)** | 85% | **2.867** | **+0.002 ✓** |
+| Pro2 (weaker pros) | 77% | 2.920 | +0.055 ✗ |
+| Am1 (good amateurs) | 63% | 3.104 | +0.239 ✗ |
+| 85% greens, but 8% median miss | 85% | 2.997 | +0.132 ✗ |
+
+The last row is the important one. It hits **85% greens**, the thing you worried makes R1 automatic, and still **fails**, because the spread is wider and the green had to grow to 16.5 yd to hold 85%. Only the stats Broadie measured for this group of pros give back his 2.865. So R1 really does test whether his two tables (and our scoring) agree with each other.
+
+## The fair criticism that remains
+You're still partly right. The green radius is **chosen**, not measured. We had two knobs (the spread and the radius) and two targets (85% and 5.4%), so Fact A is always matched exactly. And because 1 yd of radius moves the answer by about 0.02 strokes, the test can't tell an 11 yd green from a 12 yd one. That's why PLAN.md asked for the sensitivity table, and it belongs in the README's assumptions.
+
+I'll make the docstring of the 85% test honest about this:
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/tests/test_reproduce.py`*
+
+**Claude:** I've added that comment to [tests/test_reproduce.py](tests/test_reproduce.py). It's a comment only, so nothing else changed.
+
+This distinction is worth remembering for the exam: **a test only checks the science if its expected answer comes from somewhere the model wasn't tuned to.** The 85% test fails that rule; the 2.865 test passes it.
+
+When you commit, include the updated test file with the others:
+```
+git add reproduce.py tests/test_reproduce.py shots.py PLAN.md
+git commit -m "<your message>"
+git push
+```
+
+**Student:** can you test one quick thing for me, but don't add it to our project folder. From the yardages, try simulating 1000 shots with the tour average deviation that we have, and see what the green size has to be for 85% and compare that with pga average green size (6000 sq ft from a google search)
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, shots, reproduce SQFT_PER_SQYD = 9 pga_r = np.sqrt(6000 / ...`*
+
+**Claude:** I ran it without saving anything to the project. It used 1,000 shots per distance, two ways of making the tour spread, and your 6,000 sq ft figure, which works out to a circle of radius **14.6 yd**.
+
+| From | Spread | Green radius for 85% | Area | vs 6,000 sq ft | Greens hit on a 6,000 sq ft green | Median miss (Broadie: 5.4%) |
+|---|---|---|---|---|---|---|
+| 100 yd | main model (4°, 3% speed) | 11.3 yd | 3,600 sq ft | 0.6× | 95% | 6.3% |
+| 100 yd | R1 circular fit | 8.9 yd | 2,200 sq ft | 0.4× | 99% | 5.5% |
+| **125 yd** | **main model** | **14.1 yd** | **5,600 sq ft** | **0.9×** | **87%** | 6.8% |
+| 125 yd | R1 circular fit | 11.1 yd | 3,500 sq ft | 0.6× | 96% | 5.5% |
+| 150 yd | main model | 16.1 yd | 7,300 sq ft | 1.2× | 79% | 6.4% |
+| 150 yd | R1 circular fit | 13.3 yd | 5,000 sq ft | 0.8× | 90% | 5.5% |
+
+## What it shows
+
+**1. R1's green is too small: about 3,500 sq ft at 125 yd, roughly 60% of a real PGA green.** A circular bell-curve spread can't match both of Broadie's numbers on a real-sized green. On a 6,000 sq ft green, a spread with a 5.4% median miss hits about **96%** of greens, but real pros hit only **85%**. So either:
+- **real misses have a "fatter tail"** than a bell curve: most shots are tight, but a few are big mishits (B&K's paper uses a "bad shot" mixture for exactly this reason); or
+- **the pin isn't in the middle of the green**: tour pins are often near an edge, so a modest miss on that side leaves the green.
+
+Either way, this is a good thing to say in the README: R1 matches 2.865, but only with a green smaller than real ones. That's a limitation of the circular-normal shape.
+
+**2. Our main model (`shots.SKILLS` Tour pro) happens to fit a real green at 125 yd** (87% greens on 6,000 sq ft), but its **median miss is too big** (6.8% vs 5.4%). Its spread is wide everywhere rather than tight with a few big misses. Fixing that is what Phase 1 steps 3–4 (the B&K model and calibration) are for.
+
+## Caveats
+- **With 1,000 shots, greens % is uncertain by about ±1 percentage point**, so read the table as roughly right, not exact.
+- **The 6,000 sq ft figure comes from a Google search**, not from a source in the repo, so it can't be used in the project until we have a citable source.
+- **Real greens aren't circles**, so "radius 14.6 yd" is an equivalent size, not a real shape.
+
+**Worth adding to the project?** It's a good candidate for the README's limitations section or a journal note. We didn't add anything, as you asked.
+
+**Student:** no let's move on to the next section of the project
+
+**Claude:** Next in PLAN.md is **Phase 1, step 3**: replace the circular scatter with Broadie & Ko's shot model (eqs. 11–12). Let me check what numbers we have for it.
+
+*Claude used Bash: `.venv/bin/python -c " import pandas as pd x = pd.ExcelFile('data/golf_project_data.xlsx') for s in [...`*
+
+*Claude used Bash: `.venv/bin/python -c " import pandas as pd x = pd.ExcelFile('data/golf_project_data.xlsx') t = pd.rea...`*
+
+*Claude used Bash: `git status --short 2>/dev/null; git log --oneline -3 2>/dev/null; .venv/bin/python -m pytest tests/ ...`*
+
+**Claude:** I've paused step 3. I haven't changed any files for it, only looked at the data.
+
+Your last commit (`c0b3613`, shots/optimize and the README link) is in. What's left is the **R1 work**, and all 11 tests pass:
+
+| File | Change |
+|---|---|
+| `reproduce.py` | new: R1, Broadie's baseline reproduced at 100/125/150 yd |
+| `tests/test_reproduce.py` | new: 3 tests (the hand fit, the accuracy code check, the match to 2.865) |
+| `shots.py` | added `circular_points` |
+| `PLAN.md` | R1 marked done, with results |
+
+From the VS Code terminal, with your own message:
+```
+git add reproduce.py tests/test_reproduce.py shots.py PLAN.md
+git commit -m "<your message>"
+git push
+```
+
+Tell me when it's pushed and I'll pick up step 3. Here's what I found in the data so far:
+- **We have no published approach numbers for B&K's two error sizes** (direction and distance). The sheets give direction spreads only for **tee shots**.
+- So step 3 has to **fit** them to Broadie's approach stats (85% greens, 5.4% median miss).
+- That leaves **three unknowns** (direction spread, distance spread, green size) for **two targets**, so we'll need one extra assumption. That's the first decision we'll make together.

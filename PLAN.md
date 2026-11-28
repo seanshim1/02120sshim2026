@@ -51,6 +51,7 @@ Goal: the smallest model that matches a published result, with tests.
 2. **Reproduction R1: Broadie's baseline is self-consistent.** Fit pro approach dispersion to Broadie (2008) Table 2 (Pro1 from the fairway, 100–150 yd: 85% greens, 5.4% median remaining distance).
    - Show that 1 + E[strokes to finish after the shot] reproduces Broadie (2012) Table 9 at 100, 125 and 150 yd.
    - State the assumption about green size and test how sensitive the result is to it.
+   - [x] **Done (Nov 28):** `reproduce.py` + `tests/test_reproduce.py`. Circular scatter σ and green radius solved by hand from the two stats (125 yd: σ = 5.73, r = 11.17 yd). Model vs Table 9: 100 yd 2.791 vs 2.800, 125 yd 2.867 vs 2.865, 150 yd 2.928 vs 2.945 (tolerance 0.02; fails if misses are scored as fairway). Sensitivity: ±1 yd of green radius moves the answer by about ±0.02 strokes.
 3. Replace the circular error with Broadie & Ko's model: direction angle plus relative distance error (eqs. 11–12).
 4. Calibrate Am1/Am2/Am3 to the same Table 2 rows (63/46/25% greens; 8.7/12.0/17.3% median remaining distance).
 5. Required-behaviour tests:
