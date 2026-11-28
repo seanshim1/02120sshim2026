@@ -43,7 +43,7 @@ Each phase ends with its checks passing. Every session follows the same loop: te
 Goal: the smallest model that matches a published result, with tests.
 1. Split the prototype into small modules: `flight.py`, `shots.py`, `scoring.py`, `optimize.py`. Add `pytest` tests for checks 1 and 2.
    - [x] `flight.py` + `tests/test_flight.py` (no-air formula, driver vs Trackman with a 2-yd tolerance, 9-iron lookup round trip). `main.py` and `flight_check.py` now import it, so there is one copy of the physics. (Nov 10–13)
-   - [x] `plots.py`: aim-sweep animation (`aim_sweep.gif`) for the demo and the video. (Nov 13)
+   - [x] `plots.py`: aim-sweep animation (`figures/aim_sweep.gif`) for the demo and the video. (Nov 13)
    - [x] `scoring.py` (hole passed in as an argument) + `tests/test_scoring.py` (green, rough, water by hand). (Nov 13–20)
    - [x] `app.py`: first web app, live at https://golf-aim.streamlit.app/ (Nov 22–27)
    - [x] `shots.py` and `optimize.py`. `main.py`, `plots.py` and `app.py` all use them now, so the 9-iron setup and the aim loop exist once; outputs checked byte-identical. `tests/test_optimize.py`: no water → best aim within 2 yd of centre; water → aim moves left monotonically with dispersion (verified to fail when left/right is deliberately swapped). (Nov 27)
@@ -53,6 +53,7 @@ Goal: the smallest model that matches a published result, with tests.
    - State the assumption about green size and test how sensitive the result is to it.
    - [x] **Done (Nov 28):** `reproduce.py` + `tests/test_reproduce.py`. Circular scatter σ and green radius solved by hand from the two stats (125 yd: σ = 5.73, r = 11.17 yd). Model vs Table 9: 100 yd 2.791 vs 2.800, 125 yd 2.867 vs 2.865, 150 yd 2.928 vs 2.945 (tolerance 0.02; fails if misses are scored as fairway). Sensitivity: ±1 yd of green radius moves the answer by about ±0.02 strokes.
 3. Replace the circular error with Broadie & Ko's model: direction angle plus relative distance error (eqs. 11–12).
+   - [x] **Done (Nov 28):** `shots.bk_points` + `reproduce.fit_bk` (bisection) + 3 tests. One more unknown than the circle, so the shape is fixed by an assumed depth/width ratio of 1.5 (Pro1 "dist/dir", measured only at 20–60 yd). Fitted pro approach: σα = 2.1°, σd = 5.5%, the same at every distance. R1 still holds (125 yd: 2.870 vs 2.865) and barely moves for ratios 1–3 (2.869–2.871). Ratio 1 gives back the circle (check). X is a plain normal: B&K's good/bad-shot mixture details aren't published. **Finding:** the main model's 4.0° (tee shots) is about twice the fitted approach direction spread.
 4. Calibrate Am1/Am2/Am3 to the same Table 2 rows (63/46/25% greens; 8.7/12.0/17.3% median remaining distance).
 5. Required-behaviour tests:
    - Symmetric hole → aim at the centre line.

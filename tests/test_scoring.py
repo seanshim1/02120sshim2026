@@ -1,3 +1,7 @@
+"""Tests for scoring.py: strokes to finish from a landing spot.
+
+One landing spot per lie (green, rough, water), each worked out by hand from the tables.
+"""
 import numpy as np
 import scoring
 

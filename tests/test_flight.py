@@ -1,3 +1,7 @@
+"""Tests for flight.py: the ball-flight physics.
+
+No-air formula, PGA Tour driver carry, and the 9-iron speed lookup round trip.
+"""
 import math
 import flight
 import numpy as np

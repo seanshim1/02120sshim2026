@@ -34,7 +34,9 @@ Sub-questions. Each one has a check and something the app shows:
 
 ## Layout
 
-- `main.py`, `flight_check.py`: the early prototype. It stays at the root for now. Run it from the repo root; it reads `data/golf_project_data.xlsx` by relative path.
+- Code stays at the root (no package folder): `flight.py` → `shots.py` → `scoring.py` → `optimize.py`, plus `reproduce.py`, the scripts `main.py`, `plots.py`, `flight_check.py`, and the web app `app.py`. The README has a one-line map of each. Run everything from the repo root; it reads `data/golf_project_data.xlsx` by relative path.
+- `figures/`: every image the code saves (`best_aim.png`, `aim_sweep.gif`, `bk_shot_model.png`).
+- `tests/`: one pytest file per module.
 - `data/`
   - `golf_project_data.xlsx`: its `README`, `gaps` and `sources` sheets document every table.
   - `south_park_osm_export.geojson`: hole centrelines and cart paths only. It has no green, fairway or bunker outlines.
