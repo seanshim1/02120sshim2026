@@ -3834,3 +3834,648 @@ Tell me when it's pushed and I'll pick up step 3. Here's what I found in the dat
 - **We have no published approach numbers for B&K's two error sizes** (direction and distance). The sheets give direction spreads only for **tee shots**.
 - So step 3 has to **fit** them to Broadie's approach stats (85% greens, 5.4% median miss).
 - That leaves **three unknowns** (direction spread, distance spread, green size) for **two targets**, so we'll need one extra assumption. That's the first decision we'll make together.
+
+**Student:** done, continue building
+
+*Claude used Bash: `git status -sb 2>/dev/null | head -3; git log --oneline -1 2>/dev/null; SP=/private/tmp/claude-501/-...`*
+
+*Claude used Bash: `sed -n 250,300p /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade...`*
+
+*Claude used Bash: `SP=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff...`* (x2)
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, scoring def bk(D, sa, sd, rng, n): a = np.radians(rng.norm...`*
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/shots.py`*
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/reproduce.py`* (x3)
+
+**Claude:** Now the tests. Each one checks something we know independently:
+
+*Claude used Bash: `cat >> tests/test_reproduce.py <<'EOF' def test_bk_with_no_error_lands_on_target(): # Hand-solvable ...`*
+
+**Claude:** All **14 tests pass**. Two tidy-ups: the test file should import `shots` at the top like the others, and the module docstring and PLAN.md should mention step 3.
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' import re p='tests/test_reproduce.py'; s=open(p).read() s=s.replace("impo...`*
+
+**Claude:** The ratio = 1 test caught a deliberately planted bug (direction error ignored). Last, I'll record step 3 in PLAN.md:
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/PLAN.md`*
+
+**Claude:** Phase 1, step 3 is built, and all **14 tests pass**.
+
+## What step 3 does
+We swapped R1's "circle" scatter for **Broadie & Ko's shot model**, the one their paper actually uses. Each shot has two separate mistakes:
+- **Direction:** the ball starts at a slightly wrong angle (spread σα, in degrees).
+- **Distance:** it flies a bit too far or too short, by a **percentage** of the shot (spread σd).
+
+That's closer to a real golf shot than a circle, because real misses are usually **longer than they are wide**.
+
+## How it works
+1. **`shots.bk_points`** creates the shots using B&K's equations 11–12.
+2. **`reproduce.fit_bk`** finds the σα and σd that give Broadie's **5.4%** median miss. It uses **bisection**:
+   - Start with a range of 0.01°–20°.
+   - Try the middle. Too accurate? The answer is in the upper half. Too wild? It's in the lower half.
+   - Repeat 40 times until the range is tiny.
+3. **One extra assumption:** two spreads plus the green size is three unknowns, but we only have two targets. So we fix the shape: misses are **1.5× longer than wide**. That's Broadie's measured value for pros, though he measured it on 20–60 yd shots.
+4. **`simulate_bk`** then runs R1 again: 1 + the average strokes left, compared with Broadie's table.
+
+## Results
+| Shape (depth ÷ width) | σα | σd | 100 yd | 125 yd | 150 yd |
+|---|---|---|---|---|---|
+| 1.0 (circle) | 2.64° | 4.6% | 2.793 | 2.869 | 2.929 |
+| **1.5 (our choice)** | **2.12°** | **5.5%** | **2.793** | **2.870** | **2.931** |
+| 3.0 | 1.35° | 7.0% | 2.793 | 2.871 | 2.933 |
+| *Broadie's table* | | | *2.800* | *2.865* | *2.945* |
+
+- **R1 still passes with the new model**, and the shape assumption barely matters (it moves the answer by less than 0.003 strokes).
+- **Important finding:** a pro's *approach* direction spread fits at about **2.1°**, but our main model uses **4.0°**, taken from tee shots. So the main model's direction spread is about **twice too wide**. Step 4 (calibration) fixes that.
+
+## New tests
+1. **No error → every shot lands on the pin.** This is solvable by hand.
+2. **Shape 1.0 → it must give back R1's circle** (5.73 yd). It caught a planted bug.
+3. **R1 with B&K shots** matches Broadie within 0.02 strokes at all 3 distances.
+
+## Commit
+From the VS Code terminal, with your own message:
+```
+git add shots.py reproduce.py tests/test_reproduce.py PLAN.md
+git commit -m "<your message>"
+git push
+```
+
+**Next: Phase 1, step 4.** Fit the three amateur groups the same way: 63% / 46% / 25% greens, with median misses of 8.7% / 12.0% / 17.3%. Then the main model can use real, fitted spreads instead of guesses.
+
+**Student:** what is the b&k equation. 
+also, give me a max five sentence summary of what this test does and its results. I want to make sure I have the right idea
+
+**Claude:** ## The B&K equations (Broadie & Ko 2009, eqs. 11–12)
+
+Their paper writes the landing spot as:
+
+```
+x_k = x_(k-1) + l · cos(α_µ − α)      (11)
+y_k = y_(k-1) + l · sin(α_µ − α)      (12)
+```
+
+- **(x_(k−1), y_(k−1))** is where the ball starts, and **(x_k, y_k)** is where it lands.
+- **α_µ** is the direction to the target.
+- **α ~ N(0, σα)** is the random direction error: a bell curve centred on 0 with spread σα. Positive means right of the target.
+- **l = d · (1 + σd · X)** is the distance flown. d is the distance to the target, and X is a random number with spread 1, so σd is the miss as a fraction of the shot.
+
+In our code ([shots.py](shots.py), `bk_points`), the ball starts at (0, 0) and the target is straight up the y-axis. The same equations become:
+
+```python
+x = l * sin(α)       # left/right
+y = l * cos(α)       # down the line
+```
+
+The trigonometry is just rotated: B&K measure angles from the horizontal, and we measure from the target line.
+
+## The test in five sentences
+1. We used B&K's shot model, where each shot has a random **direction** error and a random **distance** error.
+2. We tuned the size of those errors until a simulated pro matched Broadie's measured accuracy from 100–150 yd: the median shot finishes 5.4% of the distance from the pin, with misses assumed 1.5× longer than wide.
+3. We set the green size so that 85% of those shots land on it, then scored every shot and added 1 for the shot itself.
+4. The result matched Broadie's separately published strokes-to-finish table within 0.02 strokes at 100, 125 and 150 yd (e.g. 2.870 vs 2.865 at 125 yd), and changing the shape assumption barely moved the answer.
+5. It also showed that a pro's approach direction spread is about 2.1°, so the 4.0° borrowed from tee shots in our main model is roughly twice too wide.
+
+**Student:** im still struggling to understand the equation, can you provide me a more thorough explanation or a graph/diagram that might help me visualize it
+
+*Claude used Skill*
+
+*Claude used Bash: `grep -iE '#[0-9a-f]{6}' /private/tmp/claude-501/bundled-skills/2.1.325/333395fc4491c755d3991d0439cdc...`*
+
+**Claude:** I'll draw it as four small pictures that build the equation up one piece at a time.
+
+*Claude used Bash: `SP=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+**Claude:** Panel 1's labels overlap, so I'll spread them out:
+
+*Claude used Bash: `SP=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+**Claude:** The diagram should be open now. It's at `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/scratchpad/bk_diagram.png`, which is a temporary folder, not the project. Here's how to read it, one panel at a time.
+
+## The idea in one sentence
+Every shot is **"which direction did it go?"** plus **"how far did it go?"**, and the equations turn those two answers into a landing spot (x, y) on the map.
+
+## Panel 1: one shot, worked through with numbers
+The ball is at (0, 0) and the target is straight ahead at (0, 125).
+
+Say this one shot went **8° right** and flew **10% too far**:
+
+1. **How far did it fly?** `l = 125 × (1 + 0.10) = 137.5 yd` (the blue arrow).
+2. **How far right did it end up?** `x = l · sin α = 137.5 × sin(8°) = 19.1 yd` (the green dashed line).
+3. **How far forward did it end up?** `y = l · cos α = 137.5 × cos(8°) = 136.2 yd` (the orange dashed line).
+
+So it lands at **(19.1, 136.2)**.
+
+Steps 2 and 3 are the **right-triangle rule** from school trigonometry. The blue arrow is the long side (hypotenuse) of a right triangle:
+- **sin** gives the side *opposite* the angle (sideways, x).
+- **cos** gives the side *next to* the angle (forward, y).
+
+That's all B&K's equations 11–12 say.
+
+## Panels 2–4: thousands of shots
+The computer repeats panel 1 for 4,000 shots. Each shot gets its own random α and its own random distance.
+
+- **Panel 2, direction error only:** every shot flies exactly 125 yd but at a different angle, so they land on an **arc** (part of a circle around the ball). σα controls how wide the arc spreads.
+- **Panel 3, distance error only:** every shot goes straight at the target but flies too short or too long, so they land on a **line**. σd controls how long the line is.
+- **Panel 4, both together:** each shot gets a bit of both, so the arc and the line combine into an **oval cloud**. That's B&K's model.
+
+## Where the random numbers come from
+- **α** is drawn from a bell curve centred on 0°. Most shots are only slightly off line, and a few are way off.
+- **X** is drawn from a bell curve centred on 0. Plugged into `l = 125 × (1 + σd · X)`:
+  - X = 0 → exactly 125 yd
+  - X = +1 → a "typical" long miss, e.g. 6.9 yd long if σd = 5.5%
+  - X = −1 → a typical short miss
+
+## Linking it to step 3
+In step 3 we chose σα and σd so this cloud matches real pros: their median miss is 5.4% of the distance. That gave σα = 2.1° and σd = 5.5%, a cloud much tighter than the exaggerated one in panel 4.
+
+**Quick check:** using panel 1's method, where does a shot land if it goes **5° left** (α = −5°) and flies **exactly** 125 yd? Give your x and y.
+
+**Student:** actually, can you save this diagram with a better title somewhere in our fodler that makes sense. 
+
+and we have figured out that the degree dispersion for pros is twice as small as the one we took from the tee. How do we incorporate this difference into our project
+
+**Claude:** I'll save the diagram first. The script that draws it belongs in the project too, so the figure can always be remade. It goes in [plots.py](plots.py), where our other figure code lives, and the image goes in a new `figures/` folder.
+
+*Claude used Bash: `sed -n 1,20p plots.py | head -20; tail -5 plots.py`*
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/plots.py`*
+
+*Claude used Bash: `mkdir -p figures && sed -i '' 's|^Run: python plots.py (from the repo root; writes aim_sweep.gif)|Al...`*
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/figures/bk_shot_model.png`*
+
+**Claude:** Panel 3's note sits on top of the line of shots, so I'll move it to the side:
+
+*Claude used Bash: `sed -i '' 's| ax.text(0, distance + 25, note, ha="center")| ax.text(0 if sigma_dir else 3, distance ...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, reproduce as r, shots D = 125 _, R = r.simulate_bk(D) # gr...`*
+
+**Claude:** ## How to bring the smaller spread into the project
+This is **Phase 1, step 4**: fit every skill group the way we fitted the pro, then give those fitted numbers to the main model. I ran a quick preview of the fit; nothing in the project was changed by it.
+
+| Group | Direction spread: tee (now in the model) | Direction spread: fitted for approaches | Distance spread: fitted | Greens hit: predicted | Greens hit: Broadie |
+|---|---|---|---|---|---|
+| Tour pro | 4.0° | **2.1°** | 5.5% | 85% | 85% |
+| Low amateur | 5.4° | **2.1°** | 11.5% | 53% | 63% |
+| Mid amateur | 6.4° | **2.8°** | 16.0% | 36% | 46% |
+| High amateur | 8.1° | **4.2°** | 22.8% | 21% | 25% |
+
+The steps would be:
+1. **Fit each group** from Broadie's median-miss stat (8.7%, 12.0%, 17.3%), using his measured shape ratios for amateurs (about 3). `reproduce.fit_bk` already does this.
+2. **Keep one green size for everyone.** The green belongs to the course, not the golfer, so we use the 11.45 yd fitted from the pros.
+3. **Check:** with that green, do the amateurs' predicted greens-hit rates match Broadie's 63/46/25%? This is the sub-question 3 check in CLAUDE.md, and it's a real test, because the amateurs' greens % was never used in fitting.
+4. **Update `shots.SKILLS`.** The direction spread becomes the fitted value. The speed spread gets tuned so that, through the physics, the distance spread matches the fitted σd. That replaces the placeholder guess.
+5. **Rerun main.py and the app** to see how the best aims change.
+
+## What the preview already tells us
+- **Every group's approach direction spread is about half its tee value**, not just the pros'.
+- **For amateurs, distance error is much bigger than direction error.** Broadie says the same thing in his paper. This matters for our question: water on the *side* punishes *direction* errors, so **the best aim offsets will probably shrink** once we use these numbers. That would change our headline result, and it's worth knowing before the video.
+- **The check partly fails.** The predicted greens % is about 5–10 points too low for every amateur group. Possible reasons: the shape ratio of 3 was measured on 20–60 yd shots, amateurs may play easier pins or bigger greens than the tour course where the pro data was collected, or real misses aren't bell-curve shaped. We'd report this honestly rather than tune it away.
+
+Should I build step 4 now?
+
+When you commit, include the diagram and its code:
+```
+git add figures/bk_shot_model.png plots.py
+```
+
+**Student:** so with this can we run our best aim simulations including approach shots to the pin using our approach shot dispersion data? and does this change our results
+
+**Claude:** Yes. I'll do a quick test run first, without changing the project. It's the same test hole (pin at 150 yd, water 18 yd right) and the same aim sweep with common random numbers, but the shots now use the **fitted approach spreads** instead of the tee-shot numbers.
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, math, reproduce as r, scoring, main, optimize D, n = 150, ...`*
+
+**Claude:** The results change a lot. Before I explain, let me check how much this depends on the one assumption we made, the shape ratio of about 3:
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, math, reproduce as r, scoring, main D, n = 150, 20000; aim...`*
+
+**Claude:** Yes, and **it changes the results a lot**. This was a test run only; nothing in the project changed.
+
+## Old vs new best aims (150 yd, water 18 yd right of the pin)
+| Golfer | Old: tee spreads → best aim | Old: flag costs | New: fitted approach spreads → best aim | New: flag costs |
+|---|---|---|---|---|
+| Tour pro | 1 yd left | 0.007 | **0 yd** (at the flag) | 0.000 |
+| Low amateur | 3 yd left | 0.018 | **0 yd** | 0.000 |
+| Mid amateur | 5 yd left | 0.035 | **1 yd left** | 0.002 |
+| High amateur | 11 yd left | 0.061 | **4 yd left** | 0.017 |
+
+**Why:** the fitted direction spreads are about half the tee values. A high amateur's sideways miss at 150 yd drops from about 21 yd to about 11 yd, so the water 18 yd right is hit much less often. Most of their error is now **distance** (long and short), and water on the side doesn't punish that.
+
+## But it depends heavily on one assumption
+Broadie's median-miss stat combines direction and distance error into one number. **On its own it can't tell how much of the miss is sideways and how much is long/short.** We filled that gap with the shape ratio, which was measured on 20–60 yd shots. Changing only that ratio for the high amateur:
+
+| Shape (depth ÷ width) | Direction spread | Best aim | Flag costs |
+|---|---|---|---|
+| 1.0 (round) | 8.4° | 13 yd left | 0.075 |
+| 1.5 | 6.8° | 11 yd left | 0.057 |
+| 2.0 | 5.7° | 8 yd left | 0.040 |
+| 3.1 (our assumption) | 4.2° | 4 yd left | 0.017 |
+
+So the honest conclusion right now is: **the best aim for amateurs is somewhere between 4 and 13 yd left, depending on how their misses split between direction and distance.** That split is the most important unknown in the project. It matters more than the physics details.
+
+## How to pin it down
+- **Best:** Broadie (2008) **Figure 5** draws the actual 100–150 yd miss ellipses for Am1 and Am2. Open `sources/broadie_wscg_v_200802.pdf`, find Figure 5, and estimate how many times taller than wide each fairway ellipse is (a ruler on the screen is fine). That gives us a measured ratio for the right distance instead of an assumed one. I can't render the figure from here, so this one is for you.
+- **Also:** the predicted greens-hit rates were about 5–10 points too low for amateurs with ratio ≈ 3. Trying a smaller ratio may fix both at once. That's a check we can run.
+
+## Suggested next step (Phase 1, step 4)
+Build this into the project properly:
+- fitted spreads in `shots.SKILLS`, using Broadie's Figure 5 ratio once you've measured it
+- the greens-hit check as a test
+- main.py and the app rerun with the new numbers
+
+Can you look at Figure 5 and tell me roughly how much taller than wide the Am1 and Am2 fairway ellipses are?
+
+**Student:** do you think it is better to keep the simpler version we have? they still hit all the acuuracy ranges we need
+
+**Claude:** Let me check that claim against the numbers before answering.
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, shots, main, reproduce as r target = {'Tour pro': (.054, ....`*
+
+**Claude:** Honestly: **partly**. The simple model gets the *overall size* of the miss about right, but **not its shape**, and the shape is exactly what decides our answer.
+
+## What the current model actually gets (Broadie in brackets)
+| Golfer | Median miss at 125 yd | Greens hit (14 yd green) | Width vs depth of misses |
+|---|---|---|---|
+| Tour pro | 6.7% (5.4%) | 84% (85%) | **8.7 wide / 5.6 deep** |
+| Low amateur | 9.4% (8.7%) | 62% (63%) | **11.7 / 8.4** |
+| Mid amateur | 11.3% (12.0%) | 49% (46%) | **13.8 / 10.2** |
+| High amateur | 14.3% (17.3%) | 34% (25%) | **17.4 / 12.8** |
+
+- **Overall size: close enough for a first version.** The greens-hit numbers on our 14 yd green are surprisingly close to Broadie's. The pro's median miss is about 25% too big, and the high amateur's is about 17% too small.
+- **Shape: backwards.** Our misses are about **1.5× wider than they are deep**. Broadie measured the opposite: misses are **longer than they are wide**, especially for amateurs. He says this in the text, and Figure 5 shows it.
+
+## Why shape matters more than size here
+Our hole has water on the **side**. Only **sideways** misses reach it. The current model puts too much of the error sideways, so it **overstates** how far amateurs should aim from the water. In the test above, the same overall accuracy gave a best aim anywhere from **4 to 13 yd left**, depending only on the shape.
+
+So "it hits the accuracy ranges" is true, but those ranges (median miss and greens %) **can't check the shape**. Both models pass them, and they give different answers.
+
+## My recommendation
+**Keep the simple model, but fix its two numbers.** No new structure is needed:
+- Keep `landing_points`. Its direction error plus a speed error through the physics is still the core of sub-question 1.
+- Choose `dir_sd` and `speed_sd` for each group so that:
+  1. the median miss matches Broadie (8.7%, 12%, 17.3%), and
+  2. the depth-to-width shape matches **Broadie's Figure 5**.
+- Report the 4–13 yd range as the uncertainty until the shape is measured.
+
+That's the same model and the same code, with calibrated numbers instead of borrowed tee values and a guessed speed spread. PLAN.md already called the speed spread "a PLACEHOLDER". It's also a stronger story for the exam and the video: *"the answer depends on how a golfer's misses split between direction and distance, and here's how we measured that."*
+
+The one thing I need from you is the **Figure 5 ellipse shapes** from the Broadie (2008) PDF: roughly how many times taller than wide the fairway ellipses are for Am1 and Am2. Want to look now, or shall I set up the calibration code first and plug in the ratio after?
+
+**Student:** what if we had another user input. Everyone knows if they usually miss vertically or horizontally. what if we have the user input their usual dispiersion shape as an option (if they leave it blank or unknown, we go by our default
+
+**Claude:** That's a good idea, and it fits the science well. It turns our biggest unknown (how a golfer's misses split between direction and distance) into something the user tells us, instead of something we have to guess for everyone.
+
+## How it would work
+**The skill level sets *how big* the misses are. The shape sets *which way* they go.**
+
+- **Skill level** (as now) fixes the overall accuracy, using Broadie's median miss for that group (5.4%, 8.7%, 12.0%, 17.3%). That keeps every option calibrated to real data.
+- **New "Your usual miss" input** splits that same total error between sideways and long/short:
+
+| User picks | Depth ÷ width | Meaning |
+|---|---|---|
+| Mostly left/right | 0.7 | sprays it sideways, distance is consistent |
+| About even | 1.0 | round pattern |
+| Mostly short/long | 2.0 | straight but distance varies |
+| Very short/long | 3.0 | Broadie's measured value for amateur short shots |
+| **Don't know (default)** | **our default** | Broadie Figure 5 ratio for that group, once measured (1.5 until then) |
+
+Changing the shape **never changes the golfer's overall accuracy**, only its direction. So a "mostly left/right" high amateur and a "mostly short/long" one both hit about 25% of greens, but they get different best aims. In the test run that was **13 vs 4 yd left**, which is a striking thing to show in the demo.
+
+## Code changes (small)
+1. **`shots.py`:** a `calibrate(skill, ratio)` function finds `dir_sd` and `speed_sd` for the physics model. It uses bisection (like `fit_bk`) so the median miss matches Broadie and depth ÷ width matches the ratio. This also replaces the placeholder speed spread.
+2. **`optimize.sweep`:** takes the shape as an extra input, with the default used when it's left blank.
+3. **`app.py`:** one new dropdown.
+4. **Tests:**
+   - Every shape gives the same median miss.
+   - "Mostly left/right" aims further from the water than "mostly short/long". The science requires that, because the water is to the side.
+   - The default reproduces main.py's numbers.
+
+## Two honest caveats (for the README)
+- **People's sense of their own misses can be off.** Golfers remember dramatic slices more than shots that come up 10 yards short. A launch monitor or shot tracker gives the real pattern, and the app's "Don't know" default covers people who aren't sure.
+- **We still need a good default**, so measuring Broadie's Figure 5 is still worth doing. It just matters less now, because users who know their pattern can override it.
+
+Shall I build it? I'll start with the default ratio at 1.5, labelled as a placeholder in the code, and we'll swap in the Figure 5 value when you've measured it.
+
+**Student:** does this solve our problems a little?
+
+**Claude:** Yes, partly. It solves one of the problems well and leaves the others alone.
+
+## What it solves
+- **The shape problem stops being hidden.** Right now the model quietly assumes one shape (wider than deep, which is backwards). With the input, the shape is visible and the user can change it, and the app *shows* how much it matters. Turning "we don't know" into "here's how the answer depends on it" is good science.
+- **It makes the app more useful.** A golfer who sprays it sideways and one who's straight but inconsistent on distance *should* aim differently. Now the app can tell them so.
+- **It fixes the placeholder speed spread.** To keep every shape at Broadie's accuracy, we have to *calibrate* `speed_sd` instead of guessing it. That removes one of the known weaknesses as a side effect.
+- **The overall accuracy is now tied to data.** Every option matches Broadie's median miss for that skill group.
+
+## What it doesn't solve
+- **The default still needs a source.** Most users will pick "Don't know", so the default drives most of the results, including the headline numbers in the README and video. Measuring Broadie's Figure 5 is still the fix.
+- **The greens-hit check still fails for amateurs.** The predicted greens % ran 5–10 points low, and the shape input doesn't change that.
+- **Pro scoring tables are still used for amateurs.** That assumption is untouched.
+- **Users may misjudge their own pattern.** That's a caveat to state, not something code can fix.
+- **Everything else in PLAN.md is still ahead:** wind, fade/draw, real South Park holes, strokes saved per round.
+
+**In short:** it turns our biggest *hidden* assumption into a *visible* user choice and removes the guessed speed spread. That's a real improvement, but the default ratio and the amateur greens-hit gap still need work.
+
+Want me to build it?
+
+**Student:** where is the default ratio 1.5 from
+
+**Claude:** It comes from **Broadie (2008), Table 2**, the "Dist/dir" column, and it's a weaker source than I made it sound.
+
+## What the number is
+Broadie drew an oval around the 50% of shots closest to the middle of each group's miss pattern. "Dist/dir" is how many times **longer (distance) than wide (direction)** that oval is. His Table 2 values:
+
+| Group | Dist/dir |
+|---|---|
+| **Pro1** | **1.5** |
+| Pro2 | 1.6 |
+| Am1 (70–83) | 3.2 |
+| Am2 (84–97) | 3.3 |
+| Am3 (97–120) | 3.1 |
+
+## Two problems with using 1.5 as the default
+1. **It was measured on 20–60 yd shots** (chips and pitches), not on our 100–150 yd approaches. Broadie publishes no dist/dir number for the long game; he only draws the ovals in Figure 5.
+2. **1.5 is the *pro* value.** For amateurs, the measured value at 20–60 yd is about **3**, so using 1.5 for everyone was a mistake on my part. If we use Table 2 at all, the defaults should be **1.5 for the pro and about 3.2 / 3.3 / 3.1 for the amateur groups.**
+
+## What that means
+- In R1 (pros only), 1.5 was a reasonable choice, and the answer barely depended on it.
+- For the amateur default it matters a lot: 1.5 gives the high amateur a best aim of 11 yd left, and 3.1 gives 4 yd left.
+- The best source would still be **Figure 5**, which draws the actual 100–150 yd ovals for Am1 and Am2, at the right distance.
+
+**So a better default plan:**
+- Use Table 2's own value for each group (1.5 / 3.2 / 3.3 / 3.1), clearly labelled as measured at 20–60 yd.
+- Replace them with Figure 5 values if you can measure them.
+- Show in the README how much the best aim changes across the range.
+
+**Student:** i like this idea. However, for part 1, what if we kept it at default and only incorporated the table 2 vlaues when we are 20-60 yeard from the pin. Let me know what you think taking into consideration the accuracy of the resulting simulation program
+
+**Claude:** Before answering, let me test one thing. Broadie's 100–150 yd stats might be able to pin down the shape on their own, which would settle what the "default" should be.
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, reproduce as r, shots D = 125; _, R = r.simulate_bk(D) pri...`*
+
+**Claude:** Your rule is good science: **use a measurement only where it was measured.** But two things limit how much it helps accuracy, and the test I just ran adds a third.
+
+## 1. The 20–60 yd values would almost never be used
+Our simulator only plays **approach shots**: 150 yd on the test hole, and 100–190 yd on South Park's par 3s. It doesn't simulate chips or pitches, so under your rule the Table 2 ratios would sit unused for now. They become useful later, if we add short shots.
+
+## 2. So the "default" decides every result, and the current one is the worst choice
+The shape our model uses today isn't neutral. It comes out about **0.65** (wider than deep), because the borrowed 4–8° tee direction spreads are large. Broadie's text and Figure 5 both say 100–150 yd misses are **longer than wide**. So keeping today's default means keeping the one shape the evidence contradicts.
+
+## 3. Our data can't pin the shape down at 100–150 yd
+I tested whether Broadie's greens-hit numbers could pick the right shape. They can't: changing the ratio from 0.5 to 3 barely moves the greens % (Am1 stays at 53–54%). **Table 2's 100–150 yd numbers hold no information about shape.** It also tells us the amateurs' too-low greens % isn't caused by the shape assumption; something else is behind it (green size, pin positions, or bad-shot tails).
+
+## What I'd do for the most accurate program
+| Distance | Shape used | Source |
+|---|---|---|
+| 20–60 yd (future short game) | Table 2: 1.5 / 3.2 / 3.3 / 3.1 | measured (your rule) |
+| 100+ yd, user picks a shape | the user's choice | the user |
+| 100+ yd, "Don't know" | **1.0 (round)** for now | neutral placeholder; replace with Figure 5 if measured |
+
+**Why 1.0 rather than keeping today's 0.65:**
+- Broadie says misses are longer than wide, so 0.65 points the wrong way.
+- 1.0 makes no claim about direction, and it's honest to call it "unknown".
+- It's also conservative for our question. With ratio 1.0 the high amateur's best aim is about 13 yd left, close to today's 11, so the headline result barely moves. The user input then shows how much a real shape would change it (down to about 4 yd for "mostly short/long").
+
+The program would be: **your rule for 20–60 yd, round by default beyond that, the user input to override, and the README showing the range.** That's the most accurate setup the data we have supports, and it's honest about the one thing we can't measure yet.
+
+Shall I build it that way?
+
+**Student:** yes, let's try. and for 20-60, we will use those in our later stages when we are simulating entire golf courses where approach shots will come into play right?
+
+**Claude:** Yes, that's the idea. The 20–60 yd values come in once we simulate **whole holes** (par 4s and 5s). There, the shot after a missed green or a layup is often a **pitch or chip from 20–60 yd**, and Table 2's shapes apply to exactly those shots. One terminology note: golfers call 20–60 yd shots the **short game**; "approach" usually means the longer shot into the green, like our 100–150 yd ones.
+
+Now building. First the shot model:
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/shots.py`*
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/shots.py`* (x2)
+
+*Claude used Bash: `time .venv/bin/python -c " import numpy as np, shots D = 150; carry, base = shots.nine_iron(D) for n...`*
+
+*Claude used Bash: `.venv/bin/python -c " import flight, numpy as np n = flight.clubs.loc['9 Iron'] for s in (30, 40, 60...`*
+
+**Claude:** The physics behaves sensibly well outside the old range (40 mph → 24.5 yd, 160 mph → 222 yd), so I'll widen the table to **40–160 mph**, keeping the same 2.5 mph step:
+
+*Claude used Bash: `sed -i '' 's/ speeds = np.linspace(80, 135, 23)/ speeds = np.linspace(40, 160, 49) # 2.5 mph steps; ...`*
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/optimize.py`*
+
+*Claude used Bash: `.venv/bin/python main.py 2>&1 | grep -v Warn; .venv/bin/python -m pytest tests/ -q 2>&1 | tail -3`*
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' p='tests/test_optimize.py'; s=open(p).read() s=s.replace(""" # Water on t...`*
+
+**Claude:** All **14 tests pass**, and the project runs again. Now your question.
+
+## Why misses use the pro strokes-to-finish table instead of simulated chips
+**You're right that we could, and it's a good idea.** It's exactly what Broadie & Ko do: they simulate every shot until the ball is holed. We use the table for now because **simulating a chip properly needs pieces we don't have yet**:
+
+1. **The chip's own dispersion.** We now have it: Table 2's 20–60 yd stats give each group's median miss and shape. These are the same "short game" numbers we just set aside for later.
+2. **The lie.** A miss can land in rough, sand or fringe, and each plays differently. Our test hole only knows "green / rough / water", with no real hole shapes yet.
+3. **Shots shorter than 20 yd.** Many misses from 150 yd end up 5–20 yd from the pin, which is *below* Table 2's 20–60 yd range. We have no dispersion data there.
+4. **Bounce and roll.** A chip mostly rolls, and our flight model only computes carry.
+5. **What comes after the chip.** The chip leaves a putt. We have a putting table, but it's also the **pro** table, and Broadie (2008) shows amateurs putt worse.
+
+## Why it's worth doing later
+It would fix one of our main assumptions. Right now **a high amateur who misses the green is scored as if a tour pro takes over**: pro chipping and pro putting. That makes misses look cheaper than they really are for amateurs, so our current results probably **understate** how much aiming away from trouble matters for them.
+
+Simulating "miss → chip (amateur dispersion) → putt (amateur putting)" would give **skill-specific** scores instead of borrowed pro ones. It fits naturally into **Phase 3** (whole holes), together with the 20–60 yd ratios. I'll note it in PLAN.md.
+
+## Where the current build is
+**Done so far:**
+- `shots.calibrate` sets each group's spreads from Broadie's accuracy and a chosen shape.
+- The carry table is widened, so wild shots aren't clamped.
+- `optimize.sweep` takes a shape.
+- All 14 tests pass.
+
+**New default results (round shape):**
+
+| Golfer | Best aim | Flag costs |
+|---|---|---|
+| Tour pro | at the flag | 0.000 |
+| Low amateur | 2 yd left | 0.010 |
+| Mid amateur | 5 yd left | 0.035 |
+| High amateur | 14 yd left | 0.080 |
+
+**Still to do:**
+1. The "Your usual miss" dropdown in the app.
+2. New tests: every shape keeps Broadie's accuracy, and "mostly left/right" aims further from water than "mostly short/long".
+3. PLAN.md: record this step and the chip-simulation idea.
+
+Shall I continue with those three?
+
+**Student:** before we do that, is there a way we can organize our files so that it is easier to visualize or find certain files
+
+*Claude used Bash: `ls -p | grep -v __pycache__; echo; ls figures tests docs; grep -rn 'best_aim.png\|aim_sweep.gif' --i...`*
+
+**Claude:** Yes. Right now the root folder mixes **model code, scripts, output images and planning documents** in one list. There are two ways to tidy it:
+
+## Option A: light tidy (recommended)
+Move only the **outputs**, and add a map to the README:
+```
+02120sshim2026/
+├── app.py            ← the website
+├── main.py           ← runs the checks, prints best aims
+├── plots.py          ← makes the figures
+├── flight.py         ┐
+├── shots.py          │ the model, in pipeline order:
+├── scoring.py        │ physics → shots → scoring → best aim
+├── optimize.py       ┘
+├── reproduce.py      ← R1 check against Broadie
+├── flight_check.py   ← club-by-club report vs Trackman
+├── figures/          ← ALL images: best_aim.png, aim_sweep.gif, bk_shot_model.png
+├── tests/            ← pytest tests, one file per module
+├── data/  sources/  docs/  journal/
+└── README.md  PLAN.md  CLAUDE.md  requirements.txt
+```
+- **Changes:** move 2 images into `figures/`, update the save paths in `main.py` and `plots.py`, and add a "Project map" section to the README listing each file's job.
+- **Risk: almost none.** Imports, tests and the Streamlit app all keep working as they are.
+
+## Option B: model code in its own folder
+Put `flight`, `shots`, `scoring`, `optimize` and `reproduce` into a `golf/` folder (a Python *package*):
+- **Upside:** the root shows only the things you *run*.
+- **Downside:**
+  - Every import changes (`import flight` → `from golf import flight`), in all files and tests.
+  - The test setup needs a config file.
+  - CLAUDE.md's layout has to change.
+  - The live app has to be retested.
+  - That's a lot of churn 3 days before Dec 1, and new import rules to understand for the exam.
+
+**I'd do A now.** It removes most of the clutter at almost no risk. B is a reasonable cleanup after Dec 1 if you still want it.
+
+Which one should I do?
+
+**Student:** do option A please. Do all files incldue a doc string in the begining explaining what it does?
+
+*Claude used Bash: `for f in *.py tests/*.py; do printf '%-26s ' $f; .venv/bin/python -c "import ast,sys; d=ast.get_docs...`*
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/README.md`*
+
+**Claude:** Moving the two images and updating the paths that point to them:
+
+*Claude used Bash: `git mv aim_sweep.gif figures/aim_sweep.gif 2>&1 | grep -v SDK; git mv best_aim.png figures/best_aim....`*
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' def sub(path, old, new): s = open(path).read() assert s.count(old) == 1, ...`*
+
+**Claude:** Line 9 of main.py is now too long, so I'll rewrap it and then write the README map:
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/main.py`*
+
+*Claude used Write: `/Users/seanshim/python/02120sshim2026/README.md`*
+
+**Claude:** CLAUDE.md's "Layout" section still describes the old prototype layout, so I'll update it too:
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/CLAUDE.md`*
+
+*Claude used Bash: `.venv/bin/python -m pytest tests/ -q 2>&1 | tail -1 && .venv/bin/python main.py 2>&1 | tail -1 && .v...`*
+
+*Claude used Bash: `git log --oneline -4 2>/dev/null; git diff --stat 2>/dev/null | tail -3`*
+
+**Claude:** Tests and scripts all work with the new layout. Before you commit, let me also check the app still runs, since it picks up the calibration change:
+
+*Claude used Bash: `.venv/bin/python -c " from streamlit.testing.v1 import AppTest at = AppTest.from_file('app.py', defa...`*
+
+**Claude:** The app works and shows the new numbers (14 yd left / 0.080). Its caption still calls the speed spread a "placeholder", which is no longer true, so I'll update it:
+
+*Claude used Bash: `grep -n 'placeholder' app.py`*
+
+*Claude used Bash: `sed -n 67,72p app.py`*
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/app.py`*
+
+**Claude:** I've reorganized the folder (Option A), and all 14 tests, `main.py`, `plots.py` and the app still run.
+
+## The new layout
+```
+app.py  main.py  plots.py               ← things you run
+flight.py  shots.py  scoring.py         ← the model, in pipeline order
+optimize.py  reproduce.py  flight_check.py
+figures/   ← every image: best_aim.png, aim_sweep.gif, bk_shot_model.png
+tests/     ← one test file per module
+data/  sources/  docs/  journal/
+README.md  PLAN.md  CLAUDE.md  requirements.txt
+```
+
+**What changed:**
+- **The images moved to `figures/`.** `main.py` and `plots.py` now save there. I used `git mv`, so git records them as moved rather than deleted and re-added.
+- **The README** now has a **project map**: the pipeline diagram, one line per file, one line per folder, and the commands to run everything.
+- **Docstrings:**
+  - Every file now starts with one. I added them to the 4 test files.
+  - I updated the out-of-date ones in `main.py`, `plots.py` and `app.py`.
+  - The app's caption no longer calls the speed spread a placeholder.
+- **CLAUDE.md**'s layout section now matches the new structure.
+
+## Before you commit: this is a big batch
+Your last commit was R1. Since then, **three pieces of work** have built up uncommitted:
+1. **Phase 1, step 3:** the B&K shot model and its tests (`shots.bk_points`, `reproduce.fit_bk`).
+2. **Calibrated shots:**
+   - each skill level's accuracy now comes from Broadie;
+   - the default miss shape is round;
+   - the carry table is widened;
+   - the water test was adjusted so the pro can aim straight at the flag;
+   - the diagram was added.
+3. **The tidy-up** (this step).
+
+**The live app will change when you push.** It will show the new calibrated results (the high amateur's best aim goes from 11 to **14 yd left**). That's intended, but know it before you check the site.
+
+From the VS Code terminal, with your own message:
+```
+git add -A
+git commit -m "<your message>"
+git push
+```
+`git add -A` is fine here. I checked: everything in `git status` belongs to this work, and `.gitignore` keeps out `.venv` and `__pycache__`.
+
+**Still to do from the shape plan:**
+1. The "Your usual miss" dropdown in the app.
+2. Tests for the shapes.
+3. PLAN.md notes, including the chip-simulation idea for Phase 3.
+
+Want me to continue with those after you push?
+
+**Student:** how should i fit these changes into a short message effectively
+
+**Claude:** Two techniques help. **The message is still yours to write**, so here's how to structure it rather than a finished message.
+
+## Option 1: one commit, a subject line plus bullets
+Git messages can have a short **subject line** and a longer **body**. Each `-m` adds a paragraph:
+```
+git commit -m "<subject: the big idea, under ~60 characters>" \
+           -m "- <change 1>" \
+           -m "- <change 2>" \
+           -m "- <change 3>"
+```
+- **Subject:** the one most important thing, written as a summary rather than a list. Ask yourself what the main result of this work is.
+- **Bullets:** one per piece of work, a few words each. You have three pieces:
+  1. the B&K shot model (step 3)
+  2. accuracy calibrated to Broadie, with a default round shape
+  3. the reorganized folders and the README map
+
+`git log --oneline` shows only the subject, and the bullets appear in the full `git log`.
+
+## Option 2: split it into three commits (cleaner history)
+Graders read your git history as part of the journal grade, so three focused commits tell the story better than one big one. Stage each piece separately:
+```
+git add shots.py reproduce.py tests/test_reproduce.py
+git commit -m "<message about the B&K model / step 3>"
+
+git add optimize.py tests/test_optimize.py main.py app.py plots.py figures/bk_shot_model.png
+git commit -m "<message about calibrated accuracy + round default shape>"
+
+git add -A
+git commit -m "<message about moving images to figures/ and the README map>"
+git push
+```
+One catch: `shots.py` contains **both** the B&K function and the calibration, so commit 1 also carries the calibration code. That's fine; just mention it, or accept that the split isn't perfect.
+
+## Tips for a good message
+- **Say *what* and *why*, not *how*.** For example, "use fitted accuracy instead of tee-shot spreads" beats "edited shots.py".
+- **Mention results when there's a number.** For example, R1 matches Broadie at 2.870 vs 2.865.
+- **Leave out details the code already shows**, like function names.
+
+If you want, write a draft here and I'll give you feedback on it.
