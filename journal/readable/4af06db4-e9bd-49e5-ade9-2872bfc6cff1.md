@@ -6558,3 +6558,73 @@ Then reboot the app once from Manage app.
 **A habit worth keeping:** before you push, run `git status`. If any of your files still show as modified (` M`), they weren't included in the commit. That would have caught this one.
 
 When it's live, tell me and we'll check it. The quiz question from before is still open: why does the pro aim left on hole 18 while the high amateur stays in the middle?
+
+**Student:** a bit left leaves a shorter second shot. If I'm correct, don't move on yet
+
+**Claude:** Not quite. On a straight hole, aiming a little left doesn't make the second shot shorter: the green is straight ahead, so a drive 6 yd left of the centreline is almost exactly as far from the pin.
+
+The real reason is **how far each golfer hits it**, compared with **where the trees are**.
+
+- **The trees** on the right sit **280–310 yd** from the tee.
+- **The pro** drives about **285 yd**, right into that zone. Some drives aimed down the middle drift right into the trees, which is 6% of them in our simulation. The pro's spread is tight, so moving the aim 6 yd left takes most of those drives away from the trees without sending many into trouble on the left.
+- **The high amateur** drives about **200 yd**. At that distance there are **no trees nearby on either side**; the right-hand trees are 80+ yd further on. Nothing to avoid means no reason to aim away from the middle.
+
+Their wide scatter doesn't change that: a wider spread only matters if there's a hazard within reach.
+
+**In one line:** the best aim moves away from hazards that are **within your range**. Hole 18's trees are only within the pro's range.
+
+**Try this version:** imagine the trees on the right were at **190–220 yd** instead. Which golfer would move their tee aim left now, the pro or the high amateur?
+
+**Student:** in the app for par 4s, we can't see the second shot. I think we should do this. After the first shot, the user can click where his tee shot went, and so on and so forth. Then, every shot could be user input
+
+**Claude:** That's a good idea. It turns the app into a **caddie**: you tell it where your ball is, and it tells you where to aim the next shot. It also fits the project's question, since it gives the best aim from *any* spot, not just the tee.
+
+Before building, there's one decision about **how the user marks the ball**, plus an honest time trade-off. We have 3 days, with 14 more holes to trace, the round table, the README and the video still to do.
+
+*Claude used AskUserQuestion*
+
+*Claude used Bash: `cat >> optimize.py <<'EOF' def ball_lie(ball, hole): """Lie of a ball at (x, y) on a par 4: "green",...`*
+
+*Claude used Bash: `cat >> tests/test_optimize.py <<'EOF' def test_next_shot_from_the_centreline_equals_approach_table()...`*
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/app.py`*
+
+*Claude used Bash: `python3 - <<'EOF' p='app.py'; s=open(p).read() def rep(a,b): global s assert a in s, a[:70]; s=s.rep...`*
+
+*Claude used Bash: `.venv/bin/python -c " from streamlit.testing.v1 import AppTest at=AppTest.from_file('app.py',default...`*
+
+*Claude used Bash: `.venv/bin/python -m pytest -q tests 2>&1 | tail -1 && python3 - <<'EOF' p='PLAN.md'; s=open(p).read(...`*
+
+**Claude:** The next-shot mode is built. All 49 tests pass, and your earlier fix has gone through: only this step's four files are left to commit.
+
+## How to use it (hole 18)
+1. Pick **"Next shot, from where my ball is"**.
+2. Move the two sliders to where your ball is: **yards from the tee** and **left/right**. A white dot marks it on the map.
+3. The app says what lie you're in, how far you are from the pin, the **best aim** for the next shot, and the expected strokes to hole out from there.
+4. Special cases:
+   - **on the green:** expected putts
+   - **in the trees:** punch out
+   - **within 50 yd or in a bunker:** chip at the flag, with the expected strokes.
+
+## How it works (`optimize.approach_sweep`)
+- The shot model always thinks "ball at (0, 0), pin straight ahead".
+- To use it from any spot, we find two directions from your ball: **forward** (toward the pin) and **right** (90° clockwise).
+- Each simulated landing spot (side, along) is moved onto the hole as **ball + side × right + along × forward**. Then it's scored on the real hole.
+
+## Checks
+- **From the centreline**, it gives *exactly* the same number as our approach table (2.905664 both). That table was built a different way, so this confirms the moving-and-turning is right.
+- **From off to the side**, shots aimed at the pin are centred on the ball-to-pin line (less than 0.5 yd off) and land within 3% of the pin.
+
+**Limit:** shots that land in the trees near the green are scored as rough for now.
+
+**Quick question:** in the formula **ball + side × right + along × forward**, what would go wrong if we forgot to turn the shots, and just added (side, along) to the ball's position?
+
+## Commit
+```
+git add PLAN.md app.py optimize.py tests/test_optimize.py
+git commit -m "your message"
+git push
+```
+Then run `git status` to check nothing's left over, and reboot the app once.
+
+The trees question from before is still open too: if hole 18's right-hand trees were at 190–220 yd, who would aim left?

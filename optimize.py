@@ -89,3 +89,42 @@ def tee_sweep(aims, skill, hole, ratio=None, seed=1, bunker_skill=None):
     clouds = [shots.tee_points(a, skill, np.random.default_rng(seed), ratio=ratio) for a in aims]
     means = np.array([1 + tee_shot_values(p, hole, skill, ratio, bunker_skill).mean() for p in clouds])
     return clouds, means
+
+
+def ball_lie(ball, hole):
+    """Lie of a ball at (x, y) on a par 4: "green", "sand", "trees", "fairway" or "rough"."""
+    p = np.array([ball], dtype=float)
+    _, on_green, _, in_sand = scoring.lies(p, hole)
+    if on_green[0]:
+        return "green"
+    if in_sand[0]:
+        return "sand"
+    if scoring.inside(p, hole.get("trees", []))[0]:
+        return "trees"
+    return "fairway" if scoring.inside(p, [hole["fairway"]])[0] else "rough"
+
+
+def approach_sweep(ball, aims, skill, hole, lie="fairway", ratio=None, seed=1, bunker_skill=None):
+    """The next shot from a ball anywhere on the hole: landing spots (hole coordinates) and
+    expected strokes to hole out (1 for this shot + the value of where it lands) for each aim
+    in `aims` (yards right (+) / left (-) of the pin, across the line from the ball to the pin).
+
+    The shot model works with the ball at (0, 0) and the pin straight ahead at (0, d); each
+    landing spot (side, along) is then turned into hole coordinates with the unit vectors of
+    that line:  point = ball + side * right + along * forward."""
+    ball = np.asarray(ball, dtype=float)
+    to_pin = hole["pin"] - ball
+    d = float(np.hypot(*to_pin))
+    forward = to_pin / d
+    right = np.array([forward[1], -forward[0]])      # forward turned 90 degrees clockwise
+    d_table = round(d)                               # calibrate/conditions are cached per whole yard
+    dir_sd, speed_sd = shots.calibrate(skill, d_table, ratio, lie)
+    carry_of_speed, base_speed = shots.nine_iron(d_table)
+    clouds, means = [], []
+    for a in aims:
+        local = shots.landing_points(a, d_table, dir_sd, speed_sd, np.random.default_rng(seed),
+                                     carry_of_speed, base_speed) * (d / d_table)
+        p = ball + local[:, :1] * right + local[:, 1:] * forward
+        clouds.append(p)
+        means.append(1 + scoring.strokes_to_finish(p, hole, skill, bunker_skill).mean())
+    return clouds, np.array(means)

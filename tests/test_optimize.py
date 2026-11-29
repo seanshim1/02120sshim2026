@@ -153,3 +153,26 @@ def test_pro_par4_score_matches_broadie_formula():
     aims = np.array([0.0])
     _, means = optimize.tee_sweep(aims, "Tour pro", STRAIGHT_PAR4)
     assert abs(means[0] - (2.38 + 0.0041 * 360)) < 0.1, means[0]
+
+
+def test_next_shot_from_the_centreline_equals_approach_table():
+    # Code check: from a ball on the centreline 150 yd out, approach_sweep (any ball position)
+    # must give exactly what approach_values (distance only) gives: same shots, just moved.
+    fairway, _ = optimize.approach_values("Tour pro", 14)
+    _, means = optimize.approach_sweep((0, 210), np.array([0.0]), "Tour pro", STRAIGHT_PAR4)
+    assert abs(means[0] - fairway[150]) < 1e-9
+
+
+def test_next_shot_from_the_side_lands_around_the_pin():
+    # Geometry check of the rotation: from balls off the centreline, shots aimed at the pin
+    # must be centred on the ball-to-pin line (sideways offset < 0.5 yd) and land near the
+    # pin along it (within 3%: the curved carry curve makes the average carry ~1-2% short).
+    for ball in [(-40.0, 210.0), (30.0, 250.0)]:
+        clouds, _ = optimize.approach_sweep(ball, np.array([0.0]), "High amateur (97-120)", STRAIGHT_PAR4)
+        rel = clouds[0].mean(axis=0) - ball
+        to_pin = STRAIGHT_PAR4["pin"] - ball
+        d = np.hypot(*to_pin)
+        sideways = (rel[0] * to_pin[1] - rel[1] * to_pin[0]) / d
+        along = (rel @ to_pin) / d
+        assert abs(sideways) < 0.5, (ball, sideways)
+        assert abs(along / d - 1) < 0.03, (ball, along, d)

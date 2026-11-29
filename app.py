@@ -57,6 +57,12 @@ def tee_sweep(hole_name, name, ratio, bunker_skill):
     return optimize.tee_sweep(AIMS, name, HOLES[hole_name], ratio, bunker_skill=bunker_skill)
 
 
+@st.cache_data
+def next_shot_sweep(hole_name, name, ratio, bunker_skill, ball, lie):
+    """optimize.approach_sweep from the ball (par 4 'next shot' mode), remembered like sweep."""
+    return optimize.approach_sweep(ball, AIMS, name, HOLES[hole_name], lie, ratio, bunker_skill=bunker_skill)
+
+
 def tee_lie_colours(points, hole):
     """Colour for each tee-shot landing spot (same lie rules as optimize.tee_shot_values)."""
     _, on_green, _, in_sand = scoring.lies(points, hole)
@@ -105,8 +111,38 @@ with st.expander("Conditions: wind, shot curve, air (par 3s and the test hole on
     tilt = w3.slider("Shot curve: draw (-) / fade (+)", -15, 15, 0,
                      help="Spin-axis tilt in degrees. 10 degrees curves a 150-yd 9-iron about 10 yd.")
     rho = AIRS[w4.radio("Air", list(AIRS))]
+next_shot, ball = False, None
 if par4:
-    st.info("Wind, curve and air are not applied to tee shots yet; on this hole they are ignored.")
+    st.info("Wind, curve and air are not applied on par 4s yet; on this hole they are ignored.")
+    next_shot = st.radio("Which shot?", ["Tee shot", "Next shot, from where my ball is"],
+                         horizontal=True) != "Tee shot"
+if next_shot:
+    b1, b2 = st.columns(2)
+    ball_y = b1.slider("Your ball: yards from the tee", 0, int(pin[1]) - 1, 230)
+    ball_x = b2.slider("Your ball: yards left (-) / right (+) of the centreline", -60, 60, 0)
+    ball = (float(ball_x), float(ball_y))
+    lie = optimize.ball_lie(ball, hole)
+    d_pin = float(np.hypot(*(pin - np.array(ball))))
+    fairway_v, rough_v = optimize.approach_values(name, hole["green_radius"], shots.SHAPES[shape])
+    rough_chip, sand_chip = scoring.short_game(name, hole["green_radius"], bunker_skill)
+    if lie == "green":
+        st.success(f"On the green, {d_pin * scoring.FEET_PER_YARD:.0f} ft from the hole: "
+                   f"{float(scoring.avg_putts(d_pin * scoring.FEET_PER_YARD, name)):.2f} putts on average.")
+        st.stop()
+    if lie == "trees":
+        st.warning(f"In the trees, {d_pin:.0f} yd out. The model punches out to the fairway, a third of "
+                   f"the way closer: {1 + np.interp(d_pin * 2 / 3, scoring.DISTANCES, fairway_v):.2f} "
+                   f"strokes to hole out on average.")
+        st.stop()
+    if lie == "sand" or d_pin < optimize.CHIP_LIMIT:
+        table = sand_chip if lie == "sand" else rough_chip
+        st.success(f"{'Bunker shot' if lie == 'sand' else 'Chip'} from {d_pin:.0f} yd: play at the flag. "
+                   f"{np.interp(d_pin, scoring.DISTANCES, table):.2f} strokes to hole out on average.")
+        st.stop()
+    st.write(f"Your ball is in the **{lie}**, {d_pin:.0f} yd from the pin.")
+    clouds, means = next_shot_sweep(hole_name, name, shots.SHAPES[shape], bunker_skill, ball, lie)
+    target, middle_label, score_label = "aim", "aiming at the flag", "Strokes to hole out from here"
+elif par4:
     clouds, means = tee_sweep(hole_name, name, shots.SHAPES[shape], bunker_skill)
     target, middle_label, score_label = "tee aim", "aiming down the middle", "Strokes for the hole"
 else:
@@ -133,15 +169,22 @@ if np.isfinite(hole["water_x"]):
     ax1.axvspan(hole["water_x"], 70, color="tab:cyan", alpha=0.2)
 for b in hole.get("bunkers", []):
     ax1.add_patch(plt.Polygon(b, color="tan", alpha=0.6))
-colours = tee_lie_colours(p, hole) if par4 else plots.lie_colours(p, hole)
+colours = tee_lie_colours(p, hole) if par4 and not next_shot else plots.lie_colours(p, hole)
 ax1.scatter(p[:, 0], p[:, 1], s=3 if par4 else 4, alpha=0.5, c=colours)
 ax1.plot(*pin, "k^", ms=8)
 if par4:
-    drive = np.median(clouds[k][:, 1])
     ax1.plot(0, 0, "kv", ms=8)
-    ax1.plot(aim, drive, "kx", ms=12, mew=3)
+    if next_shot:
+        to_pin = (pin - np.array(ball)) / d_pin
+        aim_point = pin + aim * np.array([to_pin[1], -to_pin[0]])
+        ax1.plot(*ball, "o", color="white", mec="black", ms=9)
+        ax1.plot([ball[0], aim_point[0]], [ball[1], aim_point[1]], "k:", lw=1)
+        ax1.plot(*aim_point, "kx", ms=12, mew=3)
+    else:
+        ax1.plot(aim, np.median(clouds[k][:, 1]), "kx", ms=12, mew=3)
     ax1.set(xlim=(-70, 70), ylim=(-10, pin[1] + 40), aspect="equal", xlabel="yards left / right",
-            ylabel="yards from the tee", title=f"Where the drives land ({plots.SHOW:,} shown)")
+            ylabel="yards from the tee",
+            title=f"Where the {'next shots' if next_shot else 'drives'} land ({plots.SHOW:,} shown)")
 else:
     ax1.plot(aim, pin[1], "kx", ms=12, mew=3)
     ax1.set(xlim=(-70, 70), ylim=(pin[1] - 55, pin[1] + 55), aspect="equal", xlabel="yards left / right",
@@ -151,7 +194,7 @@ ax2.plot(AIMS[best], means[best], "k*", ms=14, label=f"best {target}")
 ax2.plot(aim, means[k], "o", color="tab:purple", ms=8, label=f"your {target}")
 ax2.axvline(0, color="grey", lw=0.8, ls=":")
 ax2.set(xlabel=f"{target} (yards; negative = left)",
-        ylabel="average strokes for the hole" if par4 else "average strokes to finish",
+        ylabel="average strokes for the hole" if par4 and not next_shot else "average strokes to finish",
         title=f"Expected strokes vs {target}")
 ax2.legend()
 fig.tight_layout()
@@ -171,4 +214,5 @@ st.caption("Model notes: ball flight from flight.py (3-D: drag, spin lift, wind,
            "Broadie & Ko's model with Broadie (2008) tee-shot data (no topped or out-of-bounds drives); "
            "the fairway is an assumed 30-yd band (its edges are not visible in the photo); from the trees "
            "you punch out a third of the way; approach accuracy measured at 100-150 yd is used at every "
-           "distance (too optimistic beyond ~200 yd).")
+           "distance (too optimistic beyond ~200 yd). Next shot: aims are measured across the line from your "
+           "ball to the pin; shots that land in trees near the green are scored as rough.")
