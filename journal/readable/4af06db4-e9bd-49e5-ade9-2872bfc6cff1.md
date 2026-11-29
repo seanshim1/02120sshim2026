@@ -6799,3 +6799,202 @@ git push
 Run `git status` afterwards, then reboot the app.
 
 **Next:** the **round table**, the strokes saved per hole and per round for each skill level. That's the answer to sub-question 3.
+
+**Student:** further is always worse in golf because there is more room to miss and deviate from a good shot
+
+**Claude:** That's right. More distance means the same angle error turns into a bigger miss in yards, and more can go wrong along the way. That's the main reason.
+
+Why it's a good test: it's one of the three kinds of check CLAUDE.md lists, **"a behaviour the science requires"**. It doesn't need any data, because it *has* to be true for any sensible model. So when it fails, we know the code is wrong somewhere, even without knowing the right number. Here it caught two places where one model handed over to the next and the values jumped.
+
+On to the **round table**: strokes saved per hole and per round, for each skill level, by using the best aim instead of aiming at the flag (par 3s) or down the middle (par 4s and 5s). That's sub-question 3.
+
+One statistics trap to avoid first. We pick the best aim as the **lowest** of 61 noisy averages. The lowest of many noisy numbers is usually low partly **by luck**, so "strokes saved" would come out too big even on a hole where aiming doesn't matter. The fix:
+1. Choose the best aim with one set of random shots (seed 1).
+2. Measure how much it saves with a **fresh** set (seed 2), using the same shots for both aims.
+
+The luck from step 1 doesn't carry into step 2. Building it as a script that saves a table:
+
+*Claude used Write: `/Users/seanshim/python/02120sshim2026/results.py`*
+
+*Claude used Bash: `mkdir -p results && time .venv/bin/python results.py && .venv/bin/python -c " import pandas as pd; t...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, pandas as pd, course, optimize, shots t=pd.read_csv('resul...`*
+
+*Claude used Bash: `cat >> app.py <<'EOF' st.divider() st.subheader("The whole round at South Park: what does the best a...`*
+
+*Claude used Bash: `sed -n 10,60p README.md`*
+
+*Claude used Bash: `python3 - <<'EOF' p='README.md'; s=open(p).read() def rep(a,b): global s assert a in s, a[:60]; s=s....`*
+
+**Claude:** The round table is built and shown in the app. All 54 tests pass, and your previous commit went through: only this step's files are left.
+
+## Answer to sub-question 3
+"How many strokes per round does the best aim save at South Park, compared with aiming at the flag?"
+
+| Skill | Saved per round | Spread across 5 fresh seeds |
+|---|---|---|
+| Tour pro | 0.002 | ± 0.006 (no different from zero) |
+| Low amateur | 0.063 | ± 0.008 |
+| Mid amateur | 0.078 | ± 0.005 |
+| High amateur | 0.065 | ± 0.007 |
+
+- **For amateurs it's real but tiny:** less than one stroke every 12 rounds. Almost all of it comes from **hole 10** (cut the dogleg) and **hole 7**.
+- **Why so small:** South Park has no water, and most hazards are at the sides. On our test hole with water, the high amateur saved 0.05 strokes on **one hole**. Strategy matters where there's a big penalty to avoid.
+
+## How results.py avoids a statistics trap
+The lowest of 61 noisy averages is low partly by luck. So it **picks** the best aim with seed 1 and **measures** the saving with seed 2, using the same shots for both aims. The small negative numbers in the table are holes where aim doesn't matter, which is exactly what you'd expect from noise.
+
+## Another check
+The model's scores are 63.2 / 72.8 / 79.9 / 90.8. The low amateur is **inside** their group's 70–83 range. Mid and high amateurs are 5–10 strokes **too good**, which is the known par 4/5 optimism (no topped or out-of-bounds drives). That's worth saying in the README.
+
+**Quick question:** if we had *not* used a fresh seed to measure the saving, would the pro's "strokes saved" come out bigger, smaller, or the same as 0.002? Why?
+
+## Commit
+```
+git add CLAUDE.md PLAN.md README.md app.py results.py results/round.csv tests/test_results.py
+git commit -m "your message"
+git push
+```
+Then run `git status` and reboot the app.
+
+**What's left before Dec 1:** the README write-up (question → method → checks → results → limitations) and the video (5 minutes or less). The model side of the plan is complete.
+
+**Student:** should we try this with another course with more hazards and aiming importance?
+
+**Claude:** My recommendation: **not before Dec 1.** It's a good research question, but here's the cost:
+
+1. **Water would need new code.** Right now water is "everything right of a straight line", which only suits our test hole. Real ponds and creeks need water **polygons**, and new drop rules for scoring and the next-shot mode. That's the biggest piece.
+2. **All-new data:** a NAIP photo download for that course, its map centrelines, scorecard yardages, then tracing and checking 18 greens again. That took most of today for South Park.
+3. **The plan:** you asked me not to change the original plan, and PLAN.md is about South Park. A second course would be a scope change.
+4. **The clock:** it's Nov 29. The README and the video are still to do, and they're required.
+
+You also **already have** the evidence for "aiming matters more with hazards":
+- **The test hole with water:** the high amateur saves **0.05 strokes on that one hole**. That's about as much as the whole South Park round.
+- **The behaviour tests:** the aim moves away from water as scatter grows, and from bunkers as bunker play gets worse.
+- **Hole 10:** the one South Park hole with a real hazard to manage (the dogleg corner) is where nearly all the savings come from.
+
+That gives the README and video a clear story: **strategy is worth a lot where there's a big penalty (water), and almost nothing on an open course like South Park.** A second course goes under **"Future work"**: other courses, water polygons, topped and out-of-bounds drives, measured miss shapes.
+
+If you still want something more after the README and video are done, there's a cheap version: a **"what-if" South Park hole**, for example hole 10 with a pond added in the dogleg corner. It reuses everything we have and would show the effect on a real hole. I'd only do that if there's time left on Nov 30.
+
+So, my suggestion for next: **the README write-up.** I'll draft it section by section with you, so you can explain every part on the exam.
+
+The quiz from before is still open: without the fresh seed, would the pro's "strokes saved" come out bigger, smaller, or the same?
+
+**Student:** you don't think we can do that in three dsyas
+
+**Claude:** Honestly, it might be possible, but it's risky. Here's my estimate.
+
+**Time left:** the deadline is **Dec 1 at 11:59 pm**, which is about 2.5 days, not 3.
+
+**Rough cost of a second course:**
+
+| Step | Estimate |
+|---|---|
+| Find a course with public data (map centrelines, scorecard) and download its aerial photo | 1–2 h |
+| Water as polygons in scoring, tracing, drops, the app and tests | 3–4 h |
+| Trace and check 18 holes (greens, bunkers, water, doglegs) | 4–6 h |
+| Results table, app, PLAN, checks | 1–2 h |
+| **Total** | **about 10–14 hours** |
+
+**What else has to fit in those 2.5 days:**
+- **The README write-up** (about 3–4 h) and **the video** (about 3–4 h). Both are required.
+- **Your exam on Dec 3**, which is 35% of the grade. Every new module is more code you have to understand line by line on paper. You already have flight, shots, scoring, the short game, course tracing, the lay-up rule and the round table to learn.
+
+**The risk:** if the second course runs long, the README and video get squeezed. They're what the graders see, and a second course without a good write-up is worth less than one course explained well.
+
+**If you want to try, a time-boxed plan:**
+1. **Today:** README draft (so it's safe), then start the video outline.
+2. **Nov 30:** the second course, with a **hard stop at 6 pm**. Whatever works by then goes in; whatever doesn't goes under "Future work".
+3. **Dec 1:** record the video, final README, final push.
+
+Or the cheaper middle ground from before: **one what-if hole**, such as hole 10 with a pond. That's about 3–4 h and shows water on a real hole.
+
+Which would you like: **README next** (my recommendation), the **time-boxed second course**, or the **what-if hole**?
+
+**Student:** ok lets do the read me
+
+**Claude:** First I'll check what the course requires the README to contain, so we write to the rubric:
+
+*Claude used Bash: `ls sources/ docs/; grep -n -i "readme\|video\|rubric\|demo" PLAN.md | head -20; cat README.md | head...`*
+
+*Claude used Bash: `S=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1...`*
+
+*Claude used Bash: `sed -n 1,42p /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2...`*
+
+*Claude used Bash: `grep -n -i "R1\b\|R1 \|2.865\|greens.hit\|greens hit\|85/63\|Trackman\|275.3\|R2\|R3" PLAN.md | head...`*
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/README.md`*
+
+*Claude used Write: `/Users/seanshim/python/02120sshim2026/README.md`*
+
+**Claude:** I'll double-check every number in the table against the code before you rely on it. First, the no-air formula value I wrote:
+
+*Claude used Bash: `.venv/bin/python -c " import math, flight v=150*flight.MPH; f=v*v*math.sin(math.radians(60))/flight....`*
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/README.md`* (x2)
+
+**Claude:** Written for: the course graders and anyone using the app.
+
+The README draft is in [README.md](README.md). Open it in VS Code and press Cmd+Shift+V to see it formatted. I checked every number in the "How we know it's right" table against the code, and that caught one wrong value, which is now fixed.
+
+## How it's organised
+1. **The question:** the main question plus the three sub-questions, the same as CLAUDE.md.
+2. **The answer, in short:** three findings, one per sub-question:
+   - near water, aim moves away as scatter grows
+   - wind and curve shift the aim by the drift
+   - at South Park, strategy saves amateurs only 0.06–0.08 strokes per round.
+3. **How the model works:** five steps, one per file, in plain words.
+4. **How we know it's right:** a table of 14 checks, each with the published or expected value next to the model's value.
+5. **Assumptions and limits:** including the amateur optimism on par 4s and 5s, the assumed fairway band, the short-iron carry bias, and the open greens-hit question.
+6. **Using the app, project map, how to run, sources.**
+
+## What you need to do
+1. **Read it through, and tell me any sentence you couldn't explain on the exam.** It describes your project, so it should be in words you can defend. Change anything you'd say differently.
+2. **The video link** is a placeholder for now. Once you record, we add it here **and** to the app (the course requires both).
+
+**Quick question to check the README matches your understanding:** the checks table includes "Sand save % (never used to build the model)". In one sentence, why is that a stronger check than the "R1" row?
+
+When you're happy with it, commit:
+```
+git add README.md
+git commit -m "your message"
+git push
+```
+
+**Student:** actually, before we do that, on the web app, when given the option for second, thrid shots, can we have the slider start at whichever aimpoint we decided on for the shot before, therefore it is easier and requires less clicks
+
+**Claude:** Good idea, and it's quick to do. Here's how it'll work:
+- When you switch to **"Next shot"**, your ball starts **where you aimed your tee shot**.
+- In next-shot mode, a button **"Hit it: next shot from my aim point"** moves the ball to where you just aimed. On a par 5 that's how you get to the third shot in one click.
+
+Streamlit re-runs the whole script every time something changes, so the app needs to **remember** the last aim point between runs. That's what `st.session_state` is for. Let me look at the current code:
+
+*Claude used Bash: `grep -n "next_shot\|ball_y\|ball_x\|aim_point\|aim = st.slider\|tee_target\|st.radio" app.py`*
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/app.py`*
+
+*Claude used Bash: `python3 - <<'EOF' p='app.py'; s=open(p).read() def rep(a,b): global s assert a in s, a[:70]; s=s.rep...`*
+
+**Claude:** It works:
+- **Hole 10:** with the tee aim at 18 yd left, switching to "Next shot" puts the ball at **(64, 187)**, exactly where that tee shot was aimed. The new shot's aim resets to the flag.
+- **"Hit it: next shot from my aim point"** moves the ball to where you're aiming now. Here it landed on the green: "15 ft from the hole: 2.09 putts".
+- **Switching holes:** an aim point from another hole is ignored, so on hole 3 the ball starts at hole 3's own tee aim point (197 yd out).
+
+## How it works: `st.session_state`
+Streamlit **re-runs the whole script from the top** every time you touch anything, so ordinary variables are forgotten between clicks. `st.session_state` is a dictionary that **survives those re-runs**:
+1. Each run, after drawing the aim marker, the app saves `st.session_state["last_aim_point"] = (x, y, hole)`.
+2. The ball sliders are tied to `session_state["ball_x"]` and `["ball_y"]` through their `key=`.
+3. When you switch to "Next shot" or press "Hit it", a **callback** (`move_ball_to_last_aim`) copies the saved aim point into the ball's keys **before** the next run draws the sliders. So the sliders appear already in the new spot.
+
+The saved point includes the hole name, so an aim point from hole 10 can't move your ball on hole 3.
+
+**Quick question:** why must the callback store the hole name along with (x, y)? What would go wrong on a different hole without it?
+
+## Commit (this and the README together)
+```
+git add app.py README.md
+git commit -m "your message"
+git push
+```
+Then reboot the app. Also please read the README draft and tell me any sentence you couldn't explain. After that, the video.

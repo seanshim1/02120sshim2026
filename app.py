@@ -10,6 +10,7 @@ and figures.
 Run locally:  .venv/bin/streamlit run app.py      (from the repo root)
 """
 import numpy as np
+import pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -62,6 +63,17 @@ def next_shot_sweep(hole_name, name, ratio, bunker_skill, ball, lie):
     return optimize.approach_sweep(ball, AIMS, name, HOLES[hole_name], lie, ratio, bunker_skill=bunker_skill)
 
 
+def move_ball_to_last_aim():
+    """Callback: put the ball where the previous shot was aimed (remembered in session_state,
+    because Streamlit re-runs the whole script on every click), and aim the new shot at the
+    flag. Only if that aim point was on the hole that is showing now."""
+    last = st.session_state.get("last_aim_point")
+    if last and last[2] == st.session_state.get("hole_name"):
+        st.session_state["ball_x"] = int(np.clip(round(last[0]), -100, 100))
+        st.session_state["ball_y"] = int(round(last[1]))
+        st.session_state["aim"] = 0
+
+
 def tee_lie_colours(points, hole):
     """Colour for each tee-shot landing spot (same lie rules as optimize.tee_shot_values)."""
     _, on_green, _, in_sand = scoring.lies(points, hole)
@@ -73,7 +85,7 @@ def tee_lie_colours(points, hole):
 
 st.set_page_config(page_title="Where should a golfer aim?", layout="wide")
 st.title("Where should a golfer aim?")
-hole_name = st.selectbox("Hole", list(HOLES))
+hole_name = st.selectbox("Hole", list(HOLES), key="hole_name")
 hole = HOLES[hole_name]
 pin = hole["pin"]
 if np.isfinite(hole["water_x"]):
@@ -114,12 +126,20 @@ with st.expander("Conditions: wind, shot curve, air (par 3s and the test hole on
 next_shot, ball = False, None
 if par4:
     st.info("Wind, curve and air are not applied on par 4s yet; on this hole they are ignored.")
-    next_shot = st.radio("Which shot?", ["Tee shot", "Next shot, from where my ball is"],
-                         horizontal=True) != "Tee shot"
+    next_shot = st.radio("Which shot?", ["Tee shot", "Next shot, from where my ball is"], horizontal=True,
+                         on_change=move_ball_to_last_aim,
+                         help="Switching to the next shot starts your ball where you aimed the tee shot.") != "Tee shot"
 if next_shot:
-    b1, b2 = st.columns(2)
-    ball_y = b1.slider("Your ball: yards from the tee", 0, int(pin[1]) - 1, 230)
-    ball_x = b2.slider("Your ball: yards left (-) / right (+) of the straight tee-to-green line", -100, 100, 0)
+    # The ball starts where the last shot was aimed (move_ball_to_last_aim); keep it on the hole.
+    st.session_state.setdefault("ball_y", 230)
+    st.session_state.setdefault("ball_x", 0)
+    st.session_state["ball_y"] = int(np.clip(st.session_state["ball_y"], 0, int(pin[1]) - 1))
+    b1, b2, b3 = st.columns((2, 2, 1))
+    ball_y = b1.slider("Your ball: yards from the tee", 0, int(pin[1]) - 1, key="ball_y")
+    ball_x = b2.slider("Your ball: yards left (-) / right (+) of the straight tee-to-green line", -100, 100,
+                       key="ball_x")
+    b3.button("Hit it: next shot from my aim point", on_click=move_ball_to_last_aim,
+              help="Moves your ball to where you are aiming now, for the shot after this one.")
     ball = (float(ball_x), float(ball_y))
     lie = optimize.ball_lie(ball, hole)
     d_pin = float(np.hypot(*(pin - np.array(ball))))
@@ -150,7 +170,8 @@ else:
     target, middle_label, score_label = "aim", "aiming at the flag", "Strokes at your aim"
 best = means.argmin()
 flag = means[AIMS == 0][0]
-aim = st.slider(f"Your {target} (yards; negative = left, positive = right)", int(AIMS[0]), int(AIMS[-1]), 0)
+st.session_state.setdefault("aim", 0)
+aim = st.slider(f"Your {target} (yards; negative = left, positive = right)", int(AIMS[0]), int(AIMS[-1]), key="aim")
 k = int(np.where(AIMS == aim)[0][0])
 
 c1, c2, c3 = st.columns(3)
@@ -181,7 +202,9 @@ if par4:
         ax1.plot([ball[0], aim_point[0]], [ball[1], aim_point[1]], "k:", lw=1)
         ax1.plot(*aim_point, "kx", ms=12, mew=3)
     else:
-        ax1.plot(*optimize.tee_target(aim, name, hole, shots.SHAPES[shape]), "kx", ms=12, mew=3)
+        aim_point = optimize.tee_target(aim, name, hole, shots.SHAPES[shape])
+        ax1.plot(*aim_point, "kx", ms=12, mew=3)
+    st.session_state["last_aim_point"] = (float(aim_point[0]), float(aim_point[1]), hole_name)
     xs = np.r_[hole["centreline"][:, 0], pin[0]]
     ax1.set(xlim=(min(-70, xs.min() - 50), max(70, xs.max() + 50)), ylim=(-10, pin[1] + 40), aspect="equal",
             xlabel="yards left / right",
@@ -221,3 +244,17 @@ st.caption("Model notes: ball flight from flight.py (3-D: drag, spin lift, wind,
            "drive); beyond reach you lay up and land in the fairway half the time. A few wide cart-path "
            "sections may show up as bunkers.  Next shot: aims are measured across the line from your "
            "ball to the pin; shots that land in trees near the green are scored as rough.")
+
+st.divider()
+st.subheader("The whole round at South Park: what does the best aim save?")
+round_table = pd.read_csv("results/round.csv")
+saved = round_table.pivot(index="hole", columns="skill", values="saved")[list(shots.SKILLS)]
+totals = round_table.groupby("skill").agg(score=("greedy_strokes", "sum"), saved=("saved", "sum")).loc[list(shots.SKILLS)]
+t1, t2 = st.columns((1, 2))
+t1.dataframe(totals.rename(columns={"score": "score (greedy aims)", "saved": "strokes saved per round"}).round(2))
+t2.dataframe(saved.round(3), height=280)
+st.caption("Strokes saved by the best aim compared with the 'greedy' aim Broadie & Ko assume (the flag on par "
+           "3s, the middle of the fairway off the tee on par 4s and 5s), default miss shape, no wind. The best "
+           "aim is chosen with one set of random shots and its saving measured with a fresh set, so luck in the "
+           "choice doesn't inflate it; repeated over 5 fresh sets the round totals vary by about 0.008 strokes. "
+           "Small negative values are holes where aim doesn't matter. Made by results.py.")
