@@ -2,11 +2,13 @@
 
 No water -> aim at the centre; water on one side -> aim moves away as scatter grows, and
 more so for sideways misses; common random numbers make neighbouring aims precise;
-crosswind and fade/draw shift the best aim by the amount of drift.
+crosswind and fade/draw shift the best aim by the amount of drift; worse bunker players aim
+further from a one-sided bunker.
 """
 import numpy as np
 import main
 import optimize
+import scoring
 import shots
 
 # Skill levels from tightest to widest dispersion.
@@ -84,3 +86,17 @@ def test_curve_and_crosswind_shift_aim_by_the_drift():
             _, means = optimize.sweep(aims, name, dry, **kwargs)
             aim, _ = optimize.best_aim(aims, means)
             assert abs(aim + drift) <= 2, (kwargs, name, aim, drift)
+
+
+def test_worse_bunker_players_aim_further_from_a_bunker():
+    # A bunker on one side only (where the test hole has water): as sand save gets worse,
+    # the high amateur (widest scatter, so most shots reach the bunker) must aim at least as
+    # far from it, and the worst strictly further than with pro-level bunker play.
+    # Measured: 1, 3, 4, 4 yd left for sand save 50/26/17/7%.
+    bunker = np.array([[14.0, 130.0], [30.0, 130.0], [30.0, 170.0], [14.0, 170.0]])
+    hole = {"pin": np.array([0.0, 150.0]), "green_radius": 14, "water_x": np.inf, "bunkers": [bunker]}
+    bests = [optimize.best_aim(main.AIMS, optimize.sweep(main.AIMS, "High amateur (97-120)", hole,
+                                                         sand_save=p)[1])[0]
+             for p in sorted(scoring.SAND_SAVE.values(), reverse=True)]
+    assert all(np.diff(bests) <= 0), bests
+    assert bests[-1] < bests[0], bests

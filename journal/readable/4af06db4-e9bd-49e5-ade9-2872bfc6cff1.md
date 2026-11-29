@@ -5790,3 +5790,300 @@ At every time step, before and after 0.284, the code does this:
 So past 0.284, the forces still change every step, because the ball's speed and direction keep changing. Drag = coefficient × speed², so a slower ball gets less drag even with a frozen coefficient.
 
 Only the coefficient (how "draggy" or "lifty" the ball is per unit of speed²) stops updating. In real life it would probably keep rising with more spin, which is why the 8-iron, 9-iron and PW carry a bit too far.
+
+**Student:** ok i pushed, what's next
+
+*Claude used Bash: `git fetch -q 2>/dev/null; git status -sb 2>/dev/null | head -3; git log --oneline -3 2>/dev/null; gr...`*
+
+*Claude used Bash: `sed -n 84,108p PLAN.md; grep -n -i "Phase 3\|chip\|SHORT_GAME" PLAN.md | head; ls data/south_park_ho...`*
+
+*Claude used Bash: `ls -la data/external/naip_imagery/ && head -30 data/external/naip_imagery/SOURCE.md; grep -n -i "ima...`*
+
+**Claude:** Your push went through: `e22bce5` is on GitHub and your branch matches it. The live app will pick it up.
+
+## Where we are
+- **Phase 1** (reproduce Broadie) ✅ and **Phase 2** (physics) ✅ are done.
+- **Next is Phase 3: real South Park holes.** So far every result uses a made-up test hole: a round green with water 18 yd to the right.
+- **Timing:** it's Nov 28 and everything is due **Dec 1** (final app, code, README, video), so there are 3 days left. Phase 3 was planned for Nov 20, so we're behind. Following the plan, that means doing it in the smallest steps and getting something working early.
+
+## Next: hole 6, end to end (Phase 3 steps 1–2)
+Hole 6 is a **par 3, 187 yd**, with bunkers around the green. It's a one-shot hole, so our current model fits it with no new strategy code.
+
+1. **Trace the hole:**
+   - Draw the green, the bunkers and the fairway/rough edges as polygons on the **NAIP aerial photo** (public domain, so we're allowed to trace it).
+   - Scale it using the photo's map coordinates.
+   - Cross-check against the 18Birdies yardages: green front 171, middle 185, back 196.
+2. **Score on a real shape:**
+   - Instead of "inside a circle = green", use a **point-in-polygon test**: is this landing spot inside the green, a bunker, or neither?
+   - Then look up strokes-to-finish for that lie (green / sand / rough) from Broadie's table.
+3. **Checks:**
+   - The traced green's front, middle and back distances must match the yardage markers (within a few yards).
+   - A shot landing in the middle of the green must score as green, and one in a bunker as sand.
+   - Then: does the best aim on hole 6 move away from the bunkers?
+4. **App:** add hole 6 as a choice, drawn on the real shape.
+
+After that come the other par 3s (8, 13, 15), then the par 4s and 5s with tee shot plus approach, then the per-round strokes-saved table (sub-question 3). We'll fit the README and video in before Dec 1.
+
+**Quick question before we start:** right now our test hole's green is a circle. Why might a real green's shape, for example long and narrow, change where the best aim is?
+
+**Student:** a wider green allows for a safer aimpoint, while a narrow green might force a tighter aim
+
+**Claude:** That's the right idea. One refinement: what matters is how the green's shape **fits your miss pattern**.
+- Most amateur misses spread **short/long** more than left/right.
+- A green that's **deep but narrow** (long front-to-back) catches those misses better than a wide, shallow one of the same area.
+- And with an odd shape, the best aim tends to move toward the **biggest part of the green**, not the pin.
+
+That's why real shapes matter, and why your "usual miss" input will matter even more on a real hole.
+
+Let's start. First I'll find hole 6 in the map file and crop the aerial photo around it.
+
+*Claude used Bash: `.venv/bin/python -c " import json; d=json.load(open('data/south_park_osm_export.geojson')) for f in ...`*
+
+**Claude:** Found it. Hole 6's centreline runs from the tee to the green. The photo uses map coordinates in metres (UTM), so I'll convert the two endpoints and crop the photo around the hole.
+
+*Claude used Bash: `mkdir -p /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872b...`*
+
+**Claude:** The conversion checks out: the centreline measures **186.3 yd**, against 186 in our data sheet. Let's look at the photo.
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`* (x2)
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/data/south_park_holes/hole_06.png`*
+
+*Claude used Bash: `cd /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+**Claude:** Colour finds the bunkers well (red), but it also picks up the **cart path**, which is pale too. I'll separate them by shape: a path is long and thin, a bunker is a blob.
+
+*Claude used Bash: `.venv/bin/python -c "import scipy, skimage" 2>&1 | tail -1; .venv/bin/python -c "import scipy; print...`*
+
+*Claude used Bash: `cd /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+*Claude used Bash: `cd /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+**Claude:** The outlines fit well: 8 bunkers traced in red, the path left outside the yellow boundary, and the green as a cyan circle. Now the check against the yardage markers:
+
+*Claude used Bash: `cd /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff...`*
+
+**Claude:** Hole 6 is traced, and it passes the check against the yardage markers:
+
+| | Traced | 18Birdies | Difference |
+|---|---|---|---|
+| Front | 172.7 yd | 171 | +1.7 |
+| Middle | 185.3 yd | 185 | +0.3 |
+| Back | 197.9 yd | 196 | +1.9 |
+
+All within 2 yd. The small front and back differences are because the real green isn't a perfect circle: its middle is 14 yd from the front but only 11 from the back.
+
+## How we traced it
+1. **Located the hole:** the OpenStreetMap centreline gives the tee and green as latitude/longitude. We converted those to the photo's map grid in metres (UTM, a standard map projection). As a check, the centreline measures 186.3 yd vs 186 in our data sheet.
+2. **Bunkers, by colour:** a pixel counts as sand if it's bright and beige (high red and blue, not greener than red). We drew one rough boundary by hand to leave out the cart path, which is also pale. The outline of each sand blob then becomes a polygon: 8 bunkers.
+3. **Green, by eye:** the green isn't a different enough colour from the fringe, so it's a hand-fitted circle, 12.6 yd radius.
+4. **Source:** the NAIP aerial photo, which is public domain. The 18Birdies screenshot was used **only** for the yardage check, as CLAUDE.md requires.
+
+## One assumption to flag
+The fairway strip in front of the green doesn't show clearly in the aerial photo. For now, **everything that isn't green or sand counts as rough.** That's slightly pessimistic for short misses that land on the fairway in front.
+
+## Next
+1. Put this into the repo:
+   - a new `course.py` (map conversion and hole shapes, stored in a data file)
+   - make `scoring.py` use point-in-polygon for the green and sand
+   - with tests: the traced yardages, a ball on the green scores as green, a ball in a bunker scores as sand
+2. Find the best aim on hole 6 for each skill level, and add hole 6 to the app.
+
+**Quick question:** we checked the traced green against the 18Birdies yardages, but we didn't trace from the 18Birdies image. Why is it fine to *check* against it but not *trace* from it? (Hint: think about what CLAUDE.md says about Google's imagery.)
+
+**Student:** google's terms don't allow it
+
+**Claude:** Right. The difference is between reading **facts** and copying **their map**:
+- Reading three yardage numbers off the screen to check our work is like reading a distance off a sign.
+- Tracing outlines from their image would mean making our own map data out of Google's imagery, which their terms forbid.
+- The NAIP photo is a US government product in the public domain, so we can trace it freely.
+
+Next I'll put hole 6 into the repo. First, a look at what the scoring table offers for sand:
+
+*Claude used Bash: `.venv/bin/python -c " import pandas as pd; s=pd.read_excel('data/golf_project_data.xlsx','broadie_st...`*
+
+*Claude used Bash: `grep -n "def lie_colours" -A 15 plots.py; .venv/bin/python -c "import contourpy; print(contourpy.__v...`*
+
+*Claude used Write: `/Users/seanshim/python/02120sshim2026/course.py`*
+
+*Claude used Bash: `.venv/bin/python course.py && .venv/bin/python -c " import course, numpy as np h=course.load(6) for ...`*
+
+**Claude:** 9 bunkers traced. Their positions match the photo: a big one at the back-left (387 m², 10 yd left), two on the right, and small pot bunkers at the back. Now I'll make scoring use them:
+
+*Claude used Bash: `python3 - <<'EOF' p='scoring.py'; s=open(p).read() s=s.replace(''' {"pin": (x, y), "green_radius": r...`*
+
+*Claude used Bash: `grep -n "lies(" *.py tests/*.py; .venv/bin/python -m pytest -q tests/ 2>&1 | tail -2`*
+
+**Claude:** The tests caught a caller I missed: [reproduce.py:51](reproduce.py#L51) expects three answers from `lies()`, and it now returns four. Fixing that:
+
+*Claude used Bash: `sed -i '' 's/ d, on_green, _ = scoring.lies(points, hole)/ d, on_green, _, _ = scoring.lies(points, ...`*
+
+**Claude:** The test hole has no bunkers, so its results are unchanged. That's expected and a good sign. Now the tests for the real hole:
+
+*Claude used Write: `/Users/seanshim/python/02120sshim2026/tests/test_course.py`*
+
+*Claude used Bash: `.venv/bin/python -m pytest -q tests/ 2>&1 | tail -3`*
+
+**Claude:** 35 tests pass. Now the payoff: the best aim on hole 6 for each skill level.
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, course, optimize, shots, scoring h=course.load(6); aims=np...`*
+
+**Claude:** That's an interesting result. **On hole 6, aiming at the flag is already optimal**, for every skill level:
+
+| Skill | Best aim | Strokes | Cost of aiming at flag | At the flag: green / sand |
+|---|---|---|---|---|
+| Tour pro | 0 yd | 2.066 | 0.000 | 67% / 3% |
+| Low amateur | 1 yd left | 2.336 | 0.001 | 34% / 11% |
+| Mid amateur | 1 yd left | 2.493 | 0.002 | 19% / 13% |
+| High amateur | 1 yd right | 2.644 | 0.000 | 10% / 10% |
+
+## Why? Bunkers barely cost anything in the pro table
+Up to 1 yd off centre is just noise; the curve is flat. The real reason is in Broadie's numbers near the green:
+
+| Distance to pin | Sand | Rough |
+|---|---|---|
+| 10 yd | 2.43 | 2.34 |
+| 20 yd | 2.53 | 2.59 |
+| 30 yd | 2.66 | 2.70 |
+
+For a **tour pro**, a greenside bunker is about as easy as the rough, and sometimes easier. So in our model **bunkers aren't really hazards**: there's nothing to aim away from. Water is different (a penalty stroke), which is why the test hole moved the aim.
+
+That's the **"pro scores for amateurs" assumption** showing up. For a high amateur, a bunker shot is much harder than a chip from the rough. The plan's Phase 3 item for this is to **simulate the next shot** (chip or bunker shot, using each group's short-game spread) instead of using the pro table. Hole 6 shows that this item matters for the answer.
+
+## Checks that passed
+- The UTM conversion gives exactly (500,000, 0) at its defined origin.
+- Hole 6's centreline measures 186.3 yd vs 186 in the data sheet.
+- The traced green is within 2 yd of all three yardage markers.
+- Lie tests: the pin scores as green, the middle of the right bunker as sand, 40 yd left as rough. Sand uses Broadie's sand column.
+- The test-hole results are unchanged. **35 tests pass.**
+
+Another sanity check: the pro hits the green 67% of the time from 185 yd. That sits sensibly below Broadie's 63–85% from 100–150 yd.
+
+## Files changed
+- new: [course.py](course.py), [data/south_park_shapes.json](data/south_park_shapes.json), [tests/test_course.py](tests/test_course.py)
+- changed: [scoring.py](scoring.py) (sand lie), [plots.py](plots.py) (sand colour), [reproduce.py](reproduce.py) (one line)
+
+**Quick question:** in Broadie's table, a pro from a bunker 20 yd away needs 2.53 strokes, but from the rough 20 yd away, 2.59. Why might a tour pro actually find a bunker shot *easier* than a shot from thick rough?
+
+When you're ready, commit this step with your own message:
+```
+git add course.py data/south_park_shapes.json tests/test_course.py scoring.py plots.py reproduce.py
+git commit -m "your message"
+git push
+```
+
+**Student:** a bunker's lie is much easier to evaluate than a think rough, and shots out of bunkers are high and soft.
+
+**Claude:** That's a strong answer, and it matches what golf research says:
+- **Predictable:** sand is consistent, while rough varies (how deep, which way the grass grows, whether the ball is sitting up or buried).
+- **Spin and control:** from sand, the club never touches the ball. It slides through the sand under it, so a pro can control the height and spin. In rough, grass gets trapped between the club and the ball, which takes the spin off and makes the ball run unpredictably.
+- **For amateurs it's the reverse:** the sand-shot technique is hard to learn, so many amateurs leave the ball in the bunker or thin it over the green. That's why the pro table is the wrong tool here for amateurs.
+
+I'll record this in PLAN.md:
+
+*Claude used Bash: `python3 - <<'EOF' p='PLAN.md'; s=open(p).read() old="2. Scoring on a real hole: point-in-polygon tes...`*
+
+**Claude:** PLAN.md is updated. Add it to your commit:
+```
+git add course.py data/south_park_shapes.json tests/test_course.py scoring.py plots.py reproduce.py PLAN.md
+git commit -m "your message"
+git push
+```
+
+## What's next (Phase 3, in plan order)
+1. **The other par 3s (holes 8, 13, 15):** same tracing method, so it's quick. Each needs a hand-drawn boundary and a green circle, plus the yardage check.
+2. **Add the real holes to the app:** a "Hole" dropdown that draws the traced green and bunkers.
+3. **Simulate missed greens:** a real chip or bunker shot using each group's short-game spread, instead of the pro table. Hole 6 just showed that this is what decides whether bunkers matter for amateurs.
+4. **Par 4s and 5s:** a tee shot plus an approach.
+
+With 3 days to Dec 1 (plus the README and video), I'd do **1 → 2** next, so the app shows real South Park holes early, then 3.
+
+Commit when you're ready, and tell me to go on.
+
+**Student:** can we add another use input on bunkers. somethings like "how are you out of bunkers?" and based on their answer we value it differnetly
+
+**Claude:** That's a good idea. It works like the "usual miss" input: the user tells us something about their game that the pro table can't know. Before designing it, I'll check whether we have published data on how much worse amateurs are from sand, so the answer choices map to real numbers rather than made-up ones.
+
+*Claude used Bash: `.venv/bin/python -c " import pandas as pd for sh in ['skill_groups','skill_benchmarks','skill_sim_ta...`*
+
+*Claude used Bash: `python3 - <<'EOF' p='scoring.py'; s=open(p).read() s=s.replace('''DATA = "data/golf_project_data.xls...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, optimize, shots, scoring bunker=np.array([[14,130],[30,130...`*
+
+*Claude used Bash: `cat tests/test_scoring.py | head -30`*
+
+*Claude used Bash: `cat >> tests/test_scoring.py <<'EOF' # ---- bunker skill (sand save %) ---- BUNKER_HOLE = {"pin": (0...`*
+
+**Claude:** 38 tests pass. Now the app. The bunker question only matters on a hole that has bunkers, so I'll add a **Hole** choice (test hole or South Park hole 6) along with the new question.
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/app.py`*
+
+*Claude used Bash: `python3 - <<'EOF' p='app.py'; s=open(p).read() def rep(a,b): global s assert a in s, a[:60]; s=s.rep...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, matplotlib; matplotlib.use('Agg'); import matplotlib.pyplo...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+*Claude used Bash: `python3 - <<'EOF' p='PLAN.md'; s=open(p).read() old="This makes the missed-green simulation below (a...`*
+
+**Claude:** I added your bunker question, and the app now offers South Park hole 6 as well as the test hole. All 38 tests pass.
+
+## How the bunker question works
+1. **The answers come from published data.** Each choice is a sand save rate from Broadie (2008): how often a golfer gets up and down from a greenside bunker.
+
+   | Answer | Sand save rate |
+   |---|---|
+   | Tour level | 50% |
+   | Good | 26% |
+   | Average | 17% |
+   | Poor | 7% |
+
+   "Don't know" uses the rate for the golfer's skill level.
+2. **Turning the rate into strokes:** you either get up and down (2 strokes) or you don't (about 3). So a bunker shot costs about **3 − p** strokes, where p is the sand save rate.
+3. **Checked against the pro table:** 3 − 0.50 = 2.50, and Broadie's pro table says 2.43–2.53 from 10–20 yd. So a golfer with sand save p pays an extra **0.50 − p** strokes from sand: +0.24 for "Good", up to +0.43 for "Poor".
+4. **Checked against how golf works:**
+   - On a hole with a bunker on one side only, worse bunker players should aim further away from it. They do: 1 → 3 → 4 → 4 yd as bunker play gets worse.
+   - On hole 6, the best aim stays within 2 yd of the flag for every combination, because there are bunkers on both sides.
+
+## Two honest limits
+- **It understates bad bunker play.** It ignores taking 4 or more shots, which happens to golfers who leave the ball in the bunker. So the "Poor" cost is a minimum.
+- **Only sand is adjusted.** The rough still uses the pro value, so for amateurs both lies are too easy, and rough is still too easy compared with sand. The planned missed-green simulation would fix both.
+
+**Quick question:** for a high amateur, "Don't know" and "Poor" give exactly the same answer in the app. Why?
+
+## Commit (hole 6 plus the bunker question)
+In the VS Code terminal, with your own message:
+```
+git add course.py data/south_park_shapes.json tests/test_course.py scoring.py optimize.py plots.py reproduce.py app.py tests/test_optimize.py tests/test_scoring.py PLAN.md
+git commit -m "your message"
+git push
+```
+Pushing updates the live app with hole 6 and the new question.
+
+**Student:** because don't know assumes the rate given by broadie's poor sand save rate at about 7%.
+
+**Claude:** Right. "Don't know" uses the rate for **your skill level**. For high amateurs, Broadie measured **7%**, the same number we used for "Poor", so the two answers match.
+
+For other skill levels, "Don't know" lines up with a different answer:
+
+| Skill level | "Don't know" uses | Same as |
+|---|---|---|
+| Tour pro | 50% | Tour level |
+| Low amateur | 26% | Good |
+| Mid amateur | 17% | Average |
+| High amateur | 7% | Poor |
+
+So the four answers are just Broadie's four groups. A high amateur who's good in bunkers can pick "Good" and get 26% instead.
+
+Once you've committed and pushed, the next steps in the plan are:
+1. Trace the other par 3s (holes 8, 13, 15).
+2. Then the missed-green chip simulation.
+3. Then the par 4s and 5s.
+
+The README and video are due Dec 1.

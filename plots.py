@@ -29,9 +29,11 @@ HOLD = 12                        # extra frames at the end, showing the best aim
 
 def lie_colours(points, hole):
     """Colour for each landing point: "tab:blue" in the water, "tab:green" on the green,
-    "tab:orange" anywhere else (rough). Uses scoring.lies, so colours always match the scoring."""
-    _, on_green, in_water = scoring.lies(points, hole)
-    return np.where(in_water, "tab:blue", np.where(on_green, "tab:green", "tab:orange"))
+    "khaki" in a bunker, "tab:orange" anywhere else (rough). Uses scoring.lies, so colours
+    always match the scoring."""
+    _, on_green, in_water, in_sand = scoring.lies(points, hole)
+    return np.where(in_water, "tab:blue", np.where(on_green, "tab:green",
+                    np.where(in_sand, "khaki", "tab:orange")))
 
 
 def aim_sweep(name, out_path):

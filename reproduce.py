@@ -48,7 +48,7 @@ def fit_circular(distance, greens_hit=GREENS_HIT, median_left=MEDIAN_LEFT):
 
 def approach_stats(points, hole):
     """Fraction of greens hit, and median remaining distance as a fraction of the start."""
-    d, on_green, _ = scoring.lies(points, hole)
+    d, on_green, _, _ = scoring.lies(points, hole)
     return on_green.mean(), np.median(d) / hole["pin"][1]
 
 
