@@ -5,13 +5,17 @@ x = right of the tee-to-green line and y = down the line from the tee:
     {"pin": (0, d), "green_radius": r, "water_x": w, "bunkers": [polygon, ...]}
 
 How a hole is traced (see TRACING):
-  - Tee: the start of the hole's OpenStreetMap centreline (lat/lon, converted to UTM metres).
   - Green: a circle fitted by eye on the photo (its colour is too close to the fringe).
+  - Tee: on the hole's OpenStreetMap centreline, at the scorecard (white tee) distance from
+    the green centre. The map's own tee point can be a different tee box (hole 8's is 10 yd
+    behind; hole 15's line starts at a back tee and bends, so we use its last segment).
   - Bunkers: pixels that are bright and beige (sand), inside a hand-drawn boundary that
     keeps out the cart paths (also pale). Each sand blob's outline becomes a polygon.
 Run `python course.py` to re-trace and rewrite data/south_park_shapes.json; the rest of the
-code only reads that file. Yardages are checked against the 18Birdies markers, but nothing
-is traced from those screenshots (Google's imagery terms).
+code only reads that file. Green depths are checked against the 18Birdies front/back
+markers, but nothing is traced from those screenshots (Google's imagery terms). Their
+markers are measured from wherever the app's ball icon sits, which is not always the
+scorecard tee (hole 13: 37 yd forward), so only back minus front is used.
 
 The photo is USDA NAIP 2022 (public domain), in UTM zone 17N; see its SOURCE.md.
 """
@@ -19,6 +23,7 @@ import json
 import math
 import numpy as np
 import contourpy
+import pandas as pd
 from matplotlib.path import Path
 from PIL import Image
 
@@ -27,15 +32,34 @@ SHAPES = "data/south_park_shapes.json"
 PIXEL_M = 0.6019253                                  # metres per photo pixel (from the .jgw file)
 PHOTO_X0, PHOTO_Y0 = 584196.171, 4465136.498         # UTM of the top-left pixel's centre (.jgw)
 YD = 0.9144                                          # yard -> metres
+DATA = "data/golf_project_data.xlsx"
 MIN_BUNKER_M2 = 4.0                                  # smaller sand blobs are noise
 
-# Hand-made inputs, all in photo pixels (column, row). Tee = OSM centreline start (lon, lat).
+# Hand-made inputs. green_centre, green_radius and boundary are in photo pixels (column,
+# row); boundary is None when the hole has no bunkers. line_start (lon, lat) is the OSM
+# centreline point before the green: it only sets the direction of play.
 TRACING = {
-    6: {"tee": (-80.0008753, 40.3218421),
+    6: {"line_start": (-80.0008753, 40.3218421),
         "green_centre": (1347.2, 1763.7), "green_radius": 19.2,
         "boundary": [(1305, 1711), (1380, 1711), (1392, 1726), (1395, 1744), (1393, 1769),
                      (1387, 1787), (1380, 1797), (1370, 1804), (1305, 1804)]},
+    8: {"line_start": (-80.0033959, 40.3212052),
+        "green_centre": (652.2, 1905.5), "green_radius": 16.2,
+        "boundary": [(612, 1911), (657, 1911), (657, 1949), (612, 1949)]},
+    13: {"line_start": (-80.0046736, 40.3287905),
+         "green_centre": (250.0, 578.0), "green_radius": 19.5, "boundary": None},
+    15: {"line_start": (-80.0045442, 40.3297536),        # the bend: the white tee
+         "green_centre": (405.7, 371.2), "green_radius": 20.0, "boundary": None},
 }
+# OSM green end of each centreline (lon, lat): a check on the traced green centre.
+OSM_GREEN = {6: (-79.9993891, 40.3228721), 8: (-80.0043452, 40.3221488),
+             13: (-80.0070861, 40.3293752), 15: (-80.0059841, 40.330487)}
+
+
+def scorecard_yards(number):
+    """White-tee length of a hole from the south_park_holes sheet."""
+    sheet = pd.read_excel(DATA, sheet_name="south_park_holes").set_index("hole")
+    return float(sheet.loc[number, "white_tee_yards"])
 
 
 def utm17(lon, lat):
@@ -84,9 +108,18 @@ def polygon_area(poly):
     return 0.5 * abs(np.dot(x, np.roll(y, 1)) - np.dot(y, np.roll(x, 1)))
 
 
-def trace(number):
-    """Trace one hole from the photo; returns its hole dict (lists, ready for JSON)."""
-    spec = TRACING[number]
+def tee_position(number):
+    """UTM of the tee: on the line from the green centre toward the OSM line_start, at the
+    scorecard distance."""
+    green = pixel_to_utm([TRACING[number]["green_centre"]])[0]
+    back = np.array(utm17(*TRACING[number]["line_start"])) - green
+    return green + back / np.linalg.norm(back) * scorecard_yards(number) * YD
+
+
+def trace_bunkers(spec):
+    """Outlines (photo pixels) of the sand blobs inside the hand-drawn boundary."""
+    if spec["boundary"] is None:
+        return []
     photo = np.asarray(Image.open(PHOTO))
     boundary = np.array(spec["boundary"])
     c0, r0 = boundary.min(axis=0)
@@ -94,13 +127,17 @@ def trace(number):
     rows, cols = np.mgrid[r0:r1, c0:c1]
     inside = Path(boundary).contains_points(np.column_stack([cols.ravel(), rows.ravel()]))
     sand = find_sand(photo[r0:r1, c0:c1]) & inside.reshape(rows.shape)
-    outlines = contourpy.contour_generator(z=sand.astype(float)).lines(0.5)
+    return [line + [c0, r0] for line in contourpy.contour_generator(z=sand.astype(float)).lines(0.5)]
 
-    tee = np.array(utm17(*spec["tee"]))
+
+def trace(number):
+    """Trace one hole from the photo; returns its hole dict (lists, ready for JSON)."""
+    spec = TRACING[number]
+    tee = tee_position(number)
     green = pixel_to_utm([spec["green_centre"]])[0]
     bunkers = []
-    for line in outlines:
-        poly = to_hole(pixel_to_utm(line + [c0, r0]), tee, green)
+    for line in trace_bunkers(spec):
+        poly = to_hole(pixel_to_utm(line), tee, green)
         if polygon_area(poly) * YD**2 >= MIN_BUNKER_M2:
             bunkers.append(np.round(poly, 2).tolist())
     return {"pin": [0.0, round(float(np.linalg.norm(green - tee)) / YD, 2)],
@@ -124,6 +161,7 @@ if __name__ == "__main__":
         json.dump(shapes, f)
     for n, h in shapes.items():
         d, r = h["pin"][1], h["green_radius"]
-        print(f"Hole {n}: green front {d - r:.1f} / middle {d:.1f} / back {d + r:.1f} yd, "
-              f"{len(h['bunkers'])} bunkers")
+        off = math.dist(utm17(*OSM_GREEN[int(n)]), pixel_to_utm([TRACING[int(n)]["green_centre"]])[0]) / YD
+        print(f"Hole {n}: {d:.0f} yd to the middle, green depth {2 * r:.1f} yd, {len(h['bunkers'])} bunkers, "
+              f"green centre {off:.1f} yd from the OSM green point")
     print(f"Saved {SHAPES}")

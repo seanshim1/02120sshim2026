@@ -1,6 +1,6 @@
 """Web app (live at https://golf-aim.streamlit.app/): where should a golfer aim?
 
-Pick a hole (the 150-yd test hole with water, or South Park hole 6 traced from the aerial
+Pick a hole (the 150-yd test hole with water, or a South Park par 3 traced from the aerial
 photo), a skill level, your usual miss shape, how good you are out of bunkers, the
 conditions (wind, shot curve, air) and an aim point. The app simulates the shots, scores them, and shows the best aim and how much
 aiming at the flag costs. All the science comes from the other
@@ -28,7 +28,10 @@ AIRS = {"Standard (sea level, 15 °C)": flight.RHO,
         # data via flight.air_density (see PLAN.md, Phase 2).
         "South Park, typical day (6.5% thinner)": 1.146}
 HOLES = {"Test hole: 150-yd approach, water on the right": main.HOLE,
-         "South Park hole 6: par 3, bunkers around the green": course.load(6)}
+         "South Park hole 6: par 3, bunkers around the green": course.load(6),
+         "South Park hole 8: par 3, one bunker front-left": course.load(8),
+         "South Park hole 13: par 3, 233 yd, no bunkers": course.load(13),
+         "South Park hole 15: par 3, no bunkers": course.load(15)}
 # Sand save % (up and down from a greenside bunker), Broadie (2008); None = the skill level's.
 BUNKER_PLAY = {"Don't know (typical for my skill level)": None,
                "Tour level (up and down 1 in 2)": 0.50,
@@ -56,7 +59,7 @@ if np.isfinite(hole["water_x"]):
              f"Each aim is tested with {shots.SHOTS:,} simulated shots.")
 else:
     st.write(f"{pin[1]:.0f} yd from the white tee to the middle of the green (radius "
-             f"{hole['green_radius']:.1f} yd), with {len(hole['bunkers'])} bunkers traced from the "
+             f"{hole['green_radius']:.1f} yd), with {len(hole['bunkers'])} bunker(s), traced from the "
              f"USDA NAIP aerial photo. Each aim is tested with {shots.SHOTS:,} simulated shots.")
 
 left, mid, right = st.columns(3)
@@ -122,6 +125,6 @@ st.caption("Model notes: ball flight from flight.py (3-D: drag, spin lift, wind,
            "(50% - yours) strokes (up and down = 2, otherwise about 3; this matches the PGA table "
            "for pros, and ignores taking 4+, so it understates bad bunker play). Each skill level's overall accuracy matches Broadie "
            "(2008) Table 2 (median miss from 100-150 yd); 'Don't know' assumes a round miss pattern, "
-           "because no published data gives its shape at this distance. Hole 6: everything that is "
+           "because no published data gives its shape at this distance. South Park holes: everything that is "
            "not green or sand counts as rough, the pin is in the middle of the green, and the club is "
            "still a 9-iron (club choice is not modelled yet).")

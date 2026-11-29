@@ -6087,3 +6087,116 @@ Once you've committed and pushed, the next steps in the plan are:
 3. Then the par 4s and 5s.
 
 The README and video are due Dec 1.
+
+**Student:** my live app brings up an error.
+TypeError: This app has encountered an error. The original error message is redacted to prevent data leaks. Full error details have been recorded in the logs (if you're on Streamlit Cloud, click on 'Manage app' in the lower right of your app).
+
+**Claude:** Let's debug it together. First, the first suspect: did every new file make it into the push? A file missing from GitHub is the most common reason an app works locally but breaks online.
+
+*Claude used Bash: `git log --oneline -3 2>/dev/null; git status --short 2>/dev/null | grep -v journal; git ls-files | g...`*
+
+*Claude used Bash: `ls /opt/homebrew/bin/python3* /usr/local/bin/python3* /usr/bin/python3 2>/dev/null; command -v uv; /...`*
+
+*Claude used Bash: `ls /usr/local/bin/ | grep -i python; /usr/bin/python3 --version 2>&1 | head -1`*
+
+**Claude:** Python 3.11 is installed here, and older Python versions are a common cloud default. I'll build a throwaway environment with it in the scratchpad (not touching your `.venv`) and run the app there:
+
+*Claude used Bash: `S=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1...`*
+
+*Claude used Bash: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+**Claude:** The app runs fine on Python 3.11 here too, so it isn't a version problem. That points to a more likely cause:
+
+**When you push, Streamlit Cloud re-runs `app.py` but can keep old copies of the other modules loaded.** The new `app.py` calls `optimize.sweep(..., sand_save=...)`. If the server is still holding the *old* `optimize.py`, which has no `sand_save` input, Python raises exactly a **TypeError** ("unexpected keyword argument").
+
+To confirm and fix it:
+1. On the live app, click **Manage app** (bottom right).
+2. **Read the log's last lines** and look for the TypeError. If it mentions `sand_save` or "unexpected keyword argument", that confirms it.
+3. Click the **⋮** menu → **Reboot app**. This restarts the server with every file fresh.
+
+If it still fails after the reboot, paste the last ~15 lines of the log here and we'll read the traceback together.
+
+**Student:** ok it works. lets move on
+
+**Claude:** Good, the reboot fixed it. That was a stale-module problem, not a bug in the code. If it happens again after a future push, rebooting from Manage app is the fix.
+
+Next: **the other par 3s (holes 8, 13, 15)**, using the same method as hole 6. One thing to watch already: on hole 15, the map centreline is **232 yd** but the scorecard says **163**, so that one needs a closer look. Let me find all three on the map:
+
+*Claude used Bash: `.venv/bin/python -c " import json, math, course d=json.load(open('data/south_park_osm_export.geojson...`*
+
+*Claude used Bash: `S=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`* (x3)
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/data/south_park_holes/hole_13.png`*
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/data/south_park_holes/hole_15.png`*
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/data/south_park_holes/hole_08.png`*
+
+*Claude used Bash: `S=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`* (x3)
+
+*Claude used Bash: `.venv/bin/python -c " import json; d=json.load(open('data/south_park_osm_export.geojson')) for f in ...`*
+
+*Claude used Bash: `python3 - <<'EOF' p='course.py'; s=open(p).read() def rep(a,b): global s assert a in s, a[:70]; s=s....`*
+
+*Claude used Bash: `python3 - <<'EOF' p='tests/test_course.py'; s=open(p).read() old_start=s.index('def test_hole6_green...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+**Claude:** The shapes match the photos. On hole 8 the single bunker sits left of the green, toward the front, as in the screenshot. 40 tests pass. Now the best aim on each par 3:
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, course, optimize, shots, scoring aims=np.arange(-25,26,1.0...`*
+
+*Claude used Bash: `python3 - <<'EOF' p='app.py'; s=open(p).read() old=''' "South Park hole 6: par 3, bunkers around the...`*
+
+**Claude:** All four South Park par 3s are now in the app, and all 40 tests pass. The app runs without errors on all five holes.
+
+## What changed
+1. **New tee rule:** the tee is placed on the map's centreline at the **scorecard distance** from the green.
+   - The map's own tee point can be a different tee box: hole 8's is 10 yd behind, and hole 15's line starts at a back tee.
+   - The 18Birdies markers are measured from wherever its ball icon sits, so we only use the **green depth** (back − front) from them.
+2. **Holes 8, 13 and 15 traced:**
+   - hole 8 has 1 bunker; holes 13 and 15 have none
+   - green depths match the markers within 2.3 yd
+   - green centres are within 2.1 yd of the map
+3. **Three new tests:**
+   - green depth vs the markers, for all four holes
+   - green centre vs the map
+   - "the map's tee is at or behind the white tee", which is what makes sliding the tee forward reasonable
+4. **The app** has all four holes in the "Hole" dropdown.
+
+## Results
+- **Aiming at the flag is optimal on every South Park par 3:** it costs at most 0.003 strokes for any skill. These holes have no water, and the bunkers are at the sides.
+- **Sanity check:** the pro's par-3 average comes out at 3.06 vs about 3.05 on the PGA Tour. The high amateur's is 0.7 strokes per hole too good (pro short game and putting), so that's a known limit to report.
+
+**Quick question:** on hole 13 (no bunkers, no water), why must the best aim be the flag? Think of the symmetry check from our test hole.
+
+## Commit
+In the VS Code terminal, with your own message:
+```
+git add course.py data/south_park_shapes.json tests/test_course.py app.py PLAN.md
+git commit -m "your message"
+git push
+```
+If the live app shows an error after the push, reboot it from **Manage app** like last time.
+
+**Next** (3 days to Dec 1): the missed-green chip simulation, or the par 4s and 5s. Then the README and video.
+
+**Student:** answer: there is no water nor bunkers. assuming the pin is center of the green, no matter what the skillset is, the direct aim has the highest percentages of on green shots
+
+**Claude:** Correct. One refinement: what we actually minimize is **expected strokes**, not just greens hit. On hole 13 both point the same way:
+- With no hazards, the strokes from any spot depend only on its **distance from the pin** (putting table on the green, rough table off it).
+- The misses spread **evenly left and right**. Aiming 5 yd right just shifts the whole pattern 5 yd further from the pin, on average, so every quantity gets worse: fewer greens, longer putts, longer chips.
+- So by symmetry the best aim is the pin, for any skill.
+
+So why does the app say **"5 yd right"** for a high amateur on hole 13? That's **noise**. The cost is only 0.001 strokes. The curve is so flat near the bottom that random-shot noise picks a minimum a few yards off. That's the same reason our symmetric-hole test allows ±2 yd. It's worth a line in the README: "differences below about 0.005 strokes are noise."
+
+Next steps, in plan order:
+1. **Missed-green chip simulation:** removes the "pro short game for amateurs" error (0.7 strokes per hole for high amateurs). It also decides whether bunkers really matter for amateurs.
+2. **Par 4s and 5s:** a tee shot plus an approach; the plan's B&K one-shot lookahead.
+3. **README + video** (due Dec 1).
+
+With 3 days left I'd do **1**, then the README and video, then **2** if time allows, since 1 changes the answer to sub-question 3 the most. Commit your current work first, then tell me which order you want.

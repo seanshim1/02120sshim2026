@@ -1,7 +1,8 @@
 """Tests for course.py: the traced South Park holes.
 
-The map conversion (UTM) and the traced green must match known distances, and scoring
-must put a ball on the green, in a bunker or in the rough correctly.
+The map conversion (UTM) and the traced greens must match known distances (OSM centreline,
+18Birdies green depths), and scoring must put a ball on the green, in a bunker or in the
+rough correctly.
 """
 import math
 import numpy as np
@@ -26,13 +27,34 @@ def test_hole6_centreline_length():
     assert abs(math.dist(tee, green) / course.YD - sheet.loc[6, "osm_centerline_yards"]) < 1.0
 
 
-def test_hole6_green_matches_yardage_markers():
-    # 18Birdies markers: front 171, middle 185, back 196 yd. Honest error ~2 yd (whole-yard
-    # markers, the real green is not a perfect circle, tee position). A wrong pixel size or
-    # a feet/metres slip would be off by 10+ yd. Tolerance 3 yd.
-    d, r = HOLE6["pin"][1], HOLE6["green_radius"]
-    for traced, marker in ((d - r, 171), (d, 185), (d + r, 196)):
-        assert abs(traced - marker) < 3, (traced, marker)
+# 18Birdies front/back markers (yards). Only back - front is used: the markers are measured
+# from the app's ball icon, which is not always the scorecard tee (hole 13: 37 yd forward).
+MARKERS = {6: (171, 196), 8: (126, 145), 13: (182, 209), 15: (150, 176)}
+
+
+def test_green_depth_matches_yardage_markers():
+    # Traced green depth (2 x radius) vs the markers' back - front. Honest error ~2 yd (whole-
+    # yard markers, greens are not perfect circles); a wrong pixel size would be off by
+    # 10+ yd. Tolerance 3 yd.
+    for n, (front, back) in MARKERS.items():
+        depth = 2 * course.load(n)["green_radius"]
+        assert abs(depth - (back - front)) < 3, (n, depth, back - front)
+
+
+def test_green_centre_matches_map():
+    # The traced green centre (by eye on the photo) and the end of the OSM centreline were
+    # made independently; they must agree within 3 yd (measured 0.3-2.1 yd).
+    for n, green in course.OSM_GREEN.items():
+        traced = course.pixel_to_utm([course.TRACING[n]["green_centre"]])[0]
+        assert math.dist(course.utm17(*green), traced) / course.YD < 3, n
+
+
+def test_map_tee_is_at_or_behind_white_tee():
+    # We slide the tee along the map's centreline to the scorecard distance. That is only
+    # reasonable if the map's tee point is at or behind the white tee (within 3 yd).
+    for n, green in course.OSM_GREEN.items():
+        line = math.dist(course.utm17(*course.TRACING[n]["line_start"]), course.utm17(*green)) / course.YD
+        assert line > course.scorecard_yards(n) - 3, (n, line)
 
 
 def test_lies_on_hole6():
