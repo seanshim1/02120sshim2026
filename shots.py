@@ -105,16 +105,28 @@ def landing_points(aim_x, pin_y, dir_sd, speed_sd, rng, carry_of_speed, base_spe
                             dist * np.cos(angle) - side * np.sin(angle)])
 
 
-def tee_points(aim_x, skill, rng, n=SHOTS, ratio=None):
-    """n drives aimed at (aim_x, d), Broadie & Ko eqs. 11-12 (bk_points), where d is the
-    skill's average drive. Direction spread from Table 1; distance spread = ratio x direction
-    spread (in radians), the same shape rule as approaches. The 75th-percentile drive is
-    d (1 + Z75 x sigma_dist), so d = DRIVE_75 / (1 + Z75 x sigma_dist)."""
+def drive_spread(skill, ratio=None):
+    """Average drive (yards) and its distance spread sigma_dist (fraction). Distance spread =
+    ratio x direction spread (in radians), the same shape rule as approaches. The 75th-
+    percentile drive is d (1 + Z75 x sigma_dist), so d = DRIVE_75 / (1 + Z75 x sigma_dist)."""
     ratio = DEFAULT_RATIO if ratio is None else ratio
     sigma_dist = ratio * math.radians(TEE_DIR_SD[skill])
-    d = DRIVE_75[skill] / (1 + Z75 * sigma_dist)
+    return DRIVE_75[skill] / (1 + Z75 * sigma_dist), sigma_dist
+
+
+def longest_fairway_shot(skill, ratio=None):
+    """How far the golfer's longest club from the fairway goes (yards): the tour 3-wood
+    carry scaled by how far they drive compared with a tour pro (an assumption)."""
+    return flight.clubs.loc["3-wood", "carry_yards"] * drive_spread(skill, ratio)[0] / drive_spread("Tour pro", ratio)[0]
+
+
+def tee_points(aim_x, skill, rng, n=SHOTS, ratio=None, heading=0.0):
+    """n drives, Broadie & Ko eqs. 11-12 (bk_points), aimed aim_x yards right of the point
+    at the golfer's average drive d in direction `heading` (radians right of straight down
+    the hole; doglegs aim along the bend). Direction spread from Table 1."""
+    d, sigma_dist = drive_spread(skill, ratio)
     p = bk_points(math.hypot(aim_x, d), TEE_DIR_SD[skill], sigma_dist, rng, n)
-    turn = math.atan2(aim_x, d)                      # rotate from "straight up" to the aim
+    turn = heading + math.atan2(aim_x, d)            # rotate from "straight up" to the aim
     return np.column_stack([p[:, 0] * math.cos(turn) + p[:, 1] * math.sin(turn),
                             -p[:, 0] * math.sin(turn) + p[:, 1] * math.cos(turn)])
 

@@ -39,7 +39,7 @@ def test_pro_short_game_matches_table_9():
     # PGA rough and sand columns at 20-60 yd (where the chip data was measured). Measured
     # error <= 0.14 (one median accuracy for the whole 20-60 yd range; green size 10-14 yd
     # changes it by ~0.03). Tolerance 0.15.
-    rough, sand = scoring.short_game("Tour pro", 12)
+    rough, sand, _ = scoring.short_game("Tour pro", 12)
     for d in (20, 30, 40, 50, 60):
         row = scoring.strokes[scoring.strokes.distance_yards == d].iloc[0]
         assert abs(rough[d] - row.rough) < 0.15, (d, rough[d], row.rough)

@@ -176,3 +176,13 @@ def test_next_shot_from_the_side_lands_around_the_pin():
         along = (rel @ to_pin) / d
         assert abs(sideways) < 0.5, (ball, sideways)
         assert abs(along / d - 1) < 0.03, (ball, along, d)
+
+
+def test_further_from_the_green_is_never_easier():
+    # A behaviour the science requires: expected strokes rise with distance. This caught two
+    # seams between models (chip -> approach at 50 yd, approach -> lay-up at the golfer's
+    # reach). Allowed dip 0.06: the high amateur's lay-up seam leaves a 0.05 step.
+    for name in SKILLS:
+        fairway, rough = optimize.approach_values(name, 12)
+        for values in (fairway, rough):
+            assert np.diff(values[20:600]).min() > -0.06, name

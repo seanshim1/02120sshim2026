@@ -8,6 +8,7 @@ the expected strokes of the approach from there (approach_values, aimed at the f
 tee_sweep picks the tee aim with the lowest average.
 """
 import functools
+import statistics
 import numpy as np
 import flight
 import scoring
@@ -39,54 +40,119 @@ def best_aim(aims, means):
 
 
 APPROACH_DISTANCES = np.arange(50, 301, 10.0)        # yards from the pin
-CHIP_LIMIT = 50                                      # closer than this, a "approach" is a chip (scoring.short_game)
+CHIP_LIMIT = 50                                      # closer than this, the app treats the next shot as a chip
+# Each dataset where it was measured: chip accuracy (Broadie 20-60 yd) up to CHIP_DATA_END,
+# approach accuracy (100-150 yd) from APPROACH_DATA_START, a straight-line blend in between.
+CHIP_DATA_END, APPROACH_DATA_START = 60, 100
+LONG_DISTANCES = np.arange(0, 651.0)                 # yards: par 5s start up to ~600 yd out
+TROUBLE = 40                                         # yards from the centreline: beyond this, untraced trees,
+                                                     # other holes, out of bounds: scored like the trees
+LAYUP_FAIRWAY = 0.5                                  # chance a lay-up finishes in the fairway (assumption;
+                                                     # simulated drives hit the fairway 41-55%)
 
 
 @functools.lru_cache
 def approach_values(skill, green_radius, ratio=None):
     """Expected strokes to hole out from the fairway and from the rough at every distance
     in scoring.DISTANCES, for one skill level and a round green of this radius.
-    From CHIP_LIMIT yd out: simulate the approach (aimed at the flag; club chosen by
-    distance; accuracy from the fairway or the rough, shots.calibrate) and score it with
-    the golfer's own short game; 1 + that average. Closer in: the chip table (fairway is
-    treated like rough there)."""
-    rough_chip, _ = scoring.short_game(skill, green_radius)
+    Approaches: simulate the shot (aimed at the flag; club chosen by distance; accuracy from
+    the fairway or the rough, shots.calibrate) and score it with the golfer's own short game;
+    1 + that average. Close in: the chip tables (Broadie's 20-60 yd accuracy from the fairway
+    or the rough). Blended between 60 and 100 yd (CHIP_DATA_END, APPROACH_DATA_START)."""
+    rough_chip, _, fairway_chip = scoring.short_game(skill, green_radius)
+    reach = shots.longest_fairway_shot(skill, ratio)
     values = {}
     for lie in ("fairway", "rough"):
         sims = []
-        for d in APPROACH_DISTANCES:
+        for d in APPROACH_DISTANCES[APPROACH_DISTANCES <= reach + 10]:
             hole = {"pin": np.array([0.0, d]), "green_radius": green_radius, "water_x": np.inf}
             dir_sd, speed_sd = shots.calibrate(skill, d, ratio, lie)
             carry_of_speed, base_speed = shots.nine_iron(d)
             p = shots.landing_points(0, d, dir_sd, speed_sd, np.random.default_rng(1), carry_of_speed, base_speed)
             sims.append(1 + scoring.strokes_to_finish(p, hole, skill).mean())
-        far = np.interp(scoring.DISTANCES, APPROACH_DISTANCES, sims)
-        values[lie] = np.where(scoring.DISTANCES < CHIP_LIMIT, rough_chip, far)
+        near = APPROACH_DISTANCES[:len(sims)]
+        chip = np.interp(LONG_DISTANCES, scoring.DISTANCES, fairway_chip if lie == "fairway" else rough_chip)
+        w = np.clip((LONG_DISTANCES - CHIP_DATA_END) / (APPROACH_DATA_START - CHIP_DATA_END), 0, 1)
+        values[lie] = (1 - w) * chip + w * np.interp(LONG_DISTANCES, near, sims)
+    # Beyond reach: lay up. The longest club goes reach x (1 + sigma X) at a direction error
+    # alpha (the golfer's tee-shot spreads), aimed at the green; from where it stops, play on
+    # (fairway or rough, LAYUP_FAIRWAY). Worked outward one yard at a time: what is left is
+    # always closer than where we started. Averages over evenly spaced normal quantiles.
+    _, sigma = shots.drive_spread(skill, ratio)
+    z = np.array([statistics.NormalDist().inv_cdf((i + 0.5) / 40) for i in range(40)])
+    length = (reach * (1 + sigma * z))[:, None]
+    alpha = np.radians(shots.TEE_DIR_SD[skill] * z)[None, :]
+    # From the rough the lay-up costs the same extra as an approach from the rough at reach.
+    last = np.nonzero(LONG_DISTANCES <= reach)[0][-1]
+    rough_extra = values["rough"][last] - values["fairway"][last]
+    for i in np.nonzero(LONG_DISTANCES > reach)[0]:
+        left = np.hypot(LONG_DISTANCES[i] - length * np.cos(alpha), length * np.sin(alpha))
+        mix = LAYUP_FAIRWAY * values["fairway"] + (1 - LAYUP_FAIRWAY) * values["rough"]
+        values["fairway"][i] = 1 + np.interp(left, LONG_DISTANCES, mix).mean()
+        values["rough"][i] = values["fairway"][i] + rough_extra
     return values["fairway"], values["rough"]
+
+
+def in_trouble(points, hole):
+    """True for points more than TROUBLE yards from the hole's centreline."""
+    if "centreline" not in hole:
+        return np.zeros(len(points), dtype=bool)
+    line = hole["centreline"]
+    best = np.full(len(points), np.inf)
+    for a, b in zip(line[:-1], line[1:]):
+        t = np.clip(((points - a) @ (b - a)) / ((b - a) @ (b - a)), 0, 1)
+        best = np.minimum(best, np.linalg.norm(points - (a + t[:, None] * (b - a)), axis=1))
+    return best > TROUBLE
 
 
 def tee_shot_values(points, hole, skill, ratio=None, bunker_skill=None):
     """Expected strokes to hole out from each tee-shot landing spot on a par 4: the approach
-    values for fairway or rough; in the trees, punch out (1 stroke) and play from the fairway
+    values for fairway or rough; in the trees (or in trouble, more than TROUBLE yards from
+    the centreline, where nothing was traced), punch out (1 stroke) and play from the fairway
     a third of the way closer (fits Broadie's PGA recovery column within ~0.08); on the green,
     putts; in a bunker, the short-game sand table."""
     d, on_green, _, in_sand = scoring.lies(points, hole)
     fairway, rough = approach_values(skill, hole["green_radius"], ratio)
     in_fairway = scoring.inside(points, [hole["fairway"]])
-    in_trees = scoring.inside(points, hole["trees"]) & ~on_green
-    grid = scoring.DISTANCES
+    in_trees = (scoring.inside(points, hole["trees"]) | in_trouble(points, hole)) & ~on_green
+    grid = LONG_DISTANCES
     value = np.where(in_fairway, np.interp(d, grid, fairway), np.interp(d, grid, rough))
     value = np.where(in_trees, 1 + np.interp(d * 2 / 3, grid, fairway), value)
-    _, sand = scoring.short_game(skill, hole["green_radius"], bunker_skill)
-    value = np.where(in_sand, np.interp(d, grid, sand), value)
+    _, sand, _ = scoring.short_game(skill, hole["green_radius"], bunker_skill)
+    value = np.where(in_sand, np.interp(d, scoring.DISTANCES, sand), value)
     return np.where(on_green, scoring.avg_putts(d * scoring.FEET_PER_YARD, skill), value)
+
+
+def tee_heading(hole, skill, ratio=None):
+    """Direction (radians right of straight down the hole) from the tee to the point on the
+    centreline at the golfer's average drive distance (or the pin if that is closer). On a
+    straight hole this is 0; on a dogleg the drive is aimed along the bend."""
+    d, _ = shots.drive_spread(skill, ratio)
+    line = hole.get("centreline")
+    if line is None:
+        return 0.0
+    seg = np.linalg.norm(np.diff(line, axis=0), axis=1)
+    s = np.arange(0, seg.sum(), 1.0)
+    cum = np.r_[0, np.cumsum(seg)]
+    pts = np.column_stack([np.interp(s, cum, line[:, 0]), np.interp(s, cum, line[:, 1])])
+    beyond = np.nonzero(np.hypot(pts[:, 0], pts[:, 1]) >= d)[0]
+    x, y = pts[beyond[0]] if len(beyond) else hole["pin"]
+    return float(np.arctan2(x, y))
+
+
+def tee_target(aim, skill, hole, ratio=None):
+    """Where a tee aim points: aim yards right of the centreline point at the average drive."""
+    d, _ = shots.drive_spread(skill, ratio)
+    turn = tee_heading(hole, skill, ratio) + np.arctan2(aim, d)
+    return np.hypot(aim, d) * np.array([np.sin(turn), np.cos(turn)])
 
 
 def tee_sweep(aims, skill, hole, ratio=None, seed=1, bunker_skill=None):
     """Tee-shot landing spots and expected strokes for the WHOLE hole (1 for the tee shot +
-    the value of where it lands) at each tee aim (yards left/right of the centreline, at
-    the golfer's average drive)."""
-    clouds = [shots.tee_points(a, skill, np.random.default_rng(seed), ratio=ratio) for a in aims]
+    the value of where it lands) at each tee aim (yards left/right of the centreline point
+    at the golfer's average drive)."""
+    heading = tee_heading(hole, skill, ratio)
+    clouds = [shots.tee_points(a, skill, np.random.default_rng(seed), ratio=ratio, heading=heading) for a in aims]
     means = np.array([1 + tee_shot_values(p, hole, skill, ratio, bunker_skill).mean() for p in clouds])
     return clouds, means
 

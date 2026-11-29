@@ -44,20 +44,40 @@ def test_green_depth_matches_yardage_markers():
 def test_map_green_point_is_on_traced_green():
     # The traced green (by eye on the photo) and the end of the OSM centreline were made
     # independently. The OSM point marks "the green", not its exact centre, so it must fall
-    # ON the traced green. Measured: 0.3-2.1 yd from the centre on the par 3s, 6.2 yd on
-    # hole 18 (radius 14.5 yd; the mapper clicked its back-right part).
+    # ON the traced green. Measured: 0.3-6.2 yd from the centre (holes 1 and 18 ~6 yd: their
+    # mappers clicked off-centre on long oval greens).
     for n, green in course.OSM_GREEN.items():
-        traced = course.pixel_to_utm([course.TRACING[n]["green_centre"]])[0]
+        traced = course.pixel_to_utm([course.green_centre(n)])[0]
         radius = course.load(n)["green_radius"]
         assert math.dist(course.utm17(*green), traced) / course.YD < radius, n
 
 
-def test_map_tee_is_at_or_behind_white_tee():
-    # We slide the tee along the map's centreline to the scorecard distance. That is only
-    # reasonable if the map's tee point is at or behind the white tee (within 3 yd).
-    for n, green in course.OSM_GREEN.items():
-        line = math.dist(course.utm17(*course.TRACING[n]["line_start"]), course.utm17(*green)) / course.YD
-        assert line > course.scorecard_yards(n) - 3, (n, line)
+def test_tee_walks_back_the_scorecard_distance():
+    # Code check: the traced centreline (tee to green, along any bend) is exactly the
+    # scorecard length. Where the map's line is shorter we extend it backwards, by at most
+    # 15 yd (about one tee box; measured up to 13 yd, hole 3).
+    for n in course.TRACING:
+        line = course.centreline(n)
+        length = np.linalg.norm(np.diff(line, axis=0), axis=1).sum() / course.YD
+        assert abs(length - course.scorecard_yards(n)) < 0.01, (n, length)
+        spec = course.TRACING[n]
+        pts = [course.utm17(*spec["line_start"])] if "line_start" in spec else \
+            [course.utm17(*p) for p in course.osm_line(n)[:-1]]
+        pts = np.array(pts + [course.pixel_to_utm([course.green_centre(n)])[0]])
+        mapped = np.linalg.norm(np.diff(pts, axis=0), axis=1).sum() / course.YD
+        assert course.scorecard_yards(n) - mapped < 15, (n, mapped)
+
+
+def test_fairway_band_follows_the_centreline():
+    # Corners of the assumed fairway band are half its width from their own piece of the
+    # centreline. On the inside of a dogleg a corner can be nearer the NEXT piece, so: none
+    # is further than half the width, and most (>= 85%) are exactly half the width.
+    for n, spec in course.TRACING.items():
+        if spec.get("par", 3) > 3:
+            h = course.load(n)
+            d = course.distance_to_line(h["fairway"], h["centreline"])
+            assert d.max() < course.FAIRWAY_WIDTH / 2 + 0.05, n
+            assert np.mean(abs(d - course.FAIRWAY_WIDTH / 2) < 0.05) >= 0.85, n
 
 
 def test_lies_on_hole6():
@@ -76,3 +96,16 @@ def test_sand_scores_from_the_sand_column():
     square = np.array([[-1.0, 19.0], [1.0, 19.0], [1.0, 21.0], [-1.0, 21.0]])
     hole = {"pin": np.array([0.0, 0.0]), "green_radius": 5, "water_x": np.inf, "bunkers": [square]}
     assert abs(scoring.strokes_to_finish(np.array([[0.0, 20.0]]), hole)[0] - 2.53) < 1e-9
+
+
+def test_pro_scores_match_broadie_length_formula_on_every_par_4_and_5():
+    # Broadie (2012): a PGA pro averages 2.38 + 0.0041 x length on par 4s and 5s
+    # (skill_benchmarks sheet). Aiming down the middle of each traced South Park hole, the
+    # model must agree within 0.2 (measured -0.18 to +0.03: slightly optimistic on short
+    # holes and par 5s). Slow (~30 s): builds the approach table for every green size.
+    import optimize
+    for n, spec in course.TRACING.items():
+        if spec.get("par", 3) > 3:
+            score = optimize.tee_sweep(np.array([0.0]), "Tour pro", course.load(n))[1][0]
+            formula = 2.38 + 0.0041 * course.scorecard_yards(n)
+            assert abs(score - formula) < 0.2, (n, score, formula)

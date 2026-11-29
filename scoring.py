@@ -91,13 +91,13 @@ def median_leave(skill, lie):
     if lie == "sand":
         return groups.loc[GROUP[skill], "sand_median_frl_pct"] / 100
     row = "Pro1" if skill == "Tour pro" else GROUP[skill]
-    return groups.loc[row, "short_20_60_median_frl_pct_rough"] / 100
+    return groups.loc[row, f"short_20_60_median_frl_pct_{lie}"] / 100
 
 
 @functools.lru_cache
 def short_game(skill, green_radius, bunker_skill=None):
-    """Average strokes to hole out from the rough and from sand at each of DISTANCES, for one
-    skill level, on a round green of this radius around the pin. bunker_skill: whose bunker
+    """Average strokes to hole out from the rough, from sand and from the fairway at each of
+    DISTANCES, for one skill level, on a round green of this radius around the pin. bunker_skill: whose bunker
     play to use (a skill level; None = the same as skill).
 
     One short shot finishes r yards from the pin, r spread like a circular normal miss whose
@@ -114,7 +114,8 @@ def short_game(skill, green_radius, bunker_skill=None):
     for _ in range(30):
         rough = one_shot(median_leave(skill, "rough"), rough)
     sand = one_shot(median_leave(bunker_skill or skill, "sand"), rough)
-    return rough, sand
+    fairway = one_shot(median_leave(skill, "fairway"), rough)
+    return rough, sand, fairway
 
 
 def strokes_to_finish(points, hole, skill=None, bunker_skill=None):
@@ -126,7 +127,7 @@ def strokes_to_finish(points, hole, skill=None, bunker_skill=None):
     if skill is None:
         rough_table, sand_table, grid = strokes.rough, strokes.sand, strokes.distance_yards
     else:
-        (rough_table, sand_table), grid = short_game(skill, hole["green_radius"], bunker_skill), DISTANCES
+        (rough_table, sand_table, _), grid = short_game(skill, hole["green_radius"], bunker_skill), DISTANCES
     rough, sand, drop = (np.interp(x, grid, t) for x, t in ((d, rough_table), (d, sand_table), (drop_d, rough_table)))
     green = avg_putts(d * FEET_PER_YARD, skill)
     return np.where(in_water, 1 + drop, np.where(on_green, green, np.where(in_sand, sand, rough)))

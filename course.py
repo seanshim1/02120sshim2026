@@ -7,15 +7,19 @@ Par 4s also get "trees" (polygons) and "fairway" (one polygon).
 
 How a hole is traced (see TRACING):
   - Green: a circle fitted by eye on the photo (its colour is too close to the fringe).
-  - Tee: on the hole's OpenStreetMap centreline, at the scorecard (white tee) distance from
-    the green centre. The map's own tee point can be a different tee box (hole 8's is 10 yd
-    behind; hole 15's line starts at a back tee and bends, so we use its last segment).
-  - Bunkers: pixels that are bright and beige (sand), inside a hand-drawn boundary that
-    keeps out the cart paths (also pale). Each sand blob's outline becomes a polygon.
+  - Tee: walk back along the hole's OpenStreetMap centreline (which bends on doglegs) from
+    the green centre, by the scorecard (white tee) distance. The map's own tee point can be a
+    different tee box (hole 8's is 10 yd behind; hole 15's line starts at a back tee and
+    bends, so we start from the bend).
+  - Bunkers: pixels that are bright and beige (sand). Holes 6/8/18: inside a hand-drawn
+    boundary that keeps out the cart paths (also pale). The other holes (auto_bunkers): sand
+    blobs near the centreline, told apart from paths by shape (see MIN_BUNKER_WIDTH): paths
+    are thin and long, bunkers wide or short. Average width = 2 x area / perimeter. Grey
+    roads are left out by asking sand to be beige (red clearly above blue).
   - Trees (par 4s): the darkest pixels after blurring (canopy and shade), within TREE_CORRIDOR
     yards of the centreline.
-  - Fairway (par 4s): its edges don't show in the photo, so it is an ASSUMED band
-    FAIRWAY_WIDTH wide along the centreline, from FAIRWAY_START yards to the green.
+  - Fairway (par 4s and 5s): its edges don't show in the photo, so it is an ASSUMED band
+    FAIRWAY_WIDTH wide along the (bent) centreline, from FAIRWAY_START yards to the green.
   - Oval greens are replaced by the circle with the same area (scoring needs a circle).
 Run `python course.py` to re-trace and rewrite data/south_park_shapes.json; the rest of the
 code only reads that file. Green depths are checked against the 18Birdies front/back
@@ -44,6 +48,14 @@ TREE_DARKNESS, TREE_BLUR = 108, 3                    # brightness (0-255) below 
 MIN_TREE_M2 = 20.0                                   # smaller dark blobs are noise
 TREE_CORRIDOR = 60                                   # yards either side of the centreline
 FAIRWAY_START, FAIRWAY_WIDTH = 100, 30               # yards; an assumption (not visible in the photo)
+# Automatic bunkers: cart paths are 2.2-2.7 m wide and 57-131 m long; bunkers 3-6 m wide (pot
+# bunkers can be narrower but are short); roads and car parks are huge. Keep a sand blob if
+# it is at least MIN_BUNKER_WIDTH wide OR shorter than POT_BUNKER, and shorter than
+# MAX_BUNKER_LENGTH and smaller than MAX_BUNKER_M2.
+MIN_BUNKER_WIDTH, POT_BUNKER, MAX_BUNKER_LENGTH, MAX_BUNKER_M2 = 3.0, 20.0, 70.0, 1000.0   # metres
+AUTO_MIN_BUNKER_M2 = 25.0                            # smaller automatic blobs are mostly path fragments
+# Check: on hole 6 (traced by hand) the automatic method finds 380/95/74/66 m^2 vs 387/77/74 by hand.
+OSM = "data/south_park_osm_export.geojson"
 
 # Hand-made inputs. green_centre, green_radius and boundary are in photo pixels (column,
 # row); boundary is None when the hole has no bunkers. line_start (lon, lat) is the OSM
@@ -65,10 +77,27 @@ TRACING = {
          "green_centre": (1353.0, 1494.0), "green_radius": 22.0,
          "boundary": [(1338, 1506), (1372, 1506), (1372, 1526), (1338, 1526)], "par": 4},
 }
+# The other par 4s and 5s: green centre = OSM green point + green_offset (pixels), radius =
+# the equal-area circle of the oval seen on the photo (pixels); bunkers found automatically.
+for _n, _par, _off, _r in [(1, 4, (-8.1, 4.1), 28.4), (2, 4, (3.2, 0.9), 20.2), (3, 5, (6.3, -0.5), 20.5),
+                           (4, 4, (1.4, -2.3), 22.0), (5, 5, (0.5, 0.9), 19.4), (7, 4, (1.8, -2.3), 20.8),
+                           (9, 4, (-3.2, -1.4), 21.5), (10, 5, (0.9, -0.5), 21.5), (11, 4, (-2.7, 0.9), 19.8),
+                           (12, 4, (-0.5, -2.3), 21.7), (14, 4, (-1.4, 0.0), 22.6), (16, 4, (-1.4, 0.9), 25.3),
+                           (17, 5, (-1.4, -0.5), 22.0)]:
+    TRACING[_n] = {"green_offset": _off, "green_radius": _r, "par": _par, "auto_bunkers": True}
+
+
+def osm_line(number):
+    """The hole's OpenStreetMap centreline, tee to green, as (lon, lat) points."""
+    with open(OSM) as f:
+        for feature in json.load(f)["features"]:
+            if feature["properties"].get("name") == f"18 Hole Course - {number}":
+                return feature["geometry"]["coordinates"]
+    raise KeyError(number)
+
+
 # OSM green end of each centreline (lon, lat): a check on the traced green centre.
-OSM_GREEN = {6: (-79.9993891, 40.3228721), 8: (-80.0043452, 40.3221488),
-             13: (-80.0070861, 40.3293752), 15: (-80.0059841, 40.330487),
-             18: (-79.9993059, 40.3243004)}
+OSM_GREEN = {n: tuple(osm_line(n)[-1]) for n in TRACING}
 
 
 def scorecard_yards(number):
@@ -123,16 +152,95 @@ def polygon_area(poly):
     return 0.5 * abs(np.dot(x, np.roll(y, 1)) - np.dot(y, np.roll(x, 1)))
 
 
+def green_centre(number):
+    """Traced green centre (photo pixels)."""
+    spec = TRACING[number]
+    if "green_centre" in spec:
+        return np.array(spec["green_centre"])
+    x, y = utm17(*osm_line(number)[-1])
+    return np.array([(x - PHOTO_X0) / PIXEL_M, (PHOTO_Y0 - y) / PIXEL_M]) + spec["green_offset"]
+
+
+def centreline(number):
+    """UTM points of the centreline from the tee to the green centre. Walks back from the
+    green along the OSM line by the scorecard distance; if the line is shorter, its first
+    segment is extended backwards."""
+    spec = TRACING[number]
+    if "line_start" in spec:                         # par 3s and hole 18: one straight segment
+        pts = [utm17(*spec["line_start"])]
+    else:
+        pts = [utm17(*p) for p in osm_line(number)[:-1]]
+    pts = np.array(pts + [pixel_to_utm([green_centre(number)])[0]])[::-1]   # green first
+    left = scorecard_yards(number) * YD
+    path = [pts[0]]
+    for a, b in zip(pts[:-1], pts[1:]):
+        seg = np.linalg.norm(b - a)
+        if seg >= left:
+            path.append(a + (b - a) / seg * left)
+            return np.array(path[::-1])
+        path.append(b)
+        left -= seg
+    a, b = pts[-2], pts[-1]
+    path[-1] = b + (b - a) / np.linalg.norm(b - a) * left
+    return np.array(path[::-1])
+
+
 def tee_position(number):
-    """UTM of the tee: on the line from the green centre toward the OSM line_start, at the
-    scorecard distance."""
-    green = pixel_to_utm([TRACING[number]["green_centre"]])[0]
-    back = np.array(utm17(*TRACING[number]["line_start"])) - green
-    return green + back / np.linalg.norm(back) * scorecard_yards(number) * YD
+    """UTM of the tee: the start of centreline()."""
+    return centreline(number)[0]
 
 
-def trace_bunkers(spec):
-    """Outlines (photo pixels) of the sand blobs inside the hand-drawn boundary."""
+def distance_to_line(points, line):
+    """Shortest distance from each point to a polyline (same units)."""
+    best = np.full(len(points), np.inf)
+    for a, b in zip(line[:-1], line[1:]):
+        t = np.clip(((points - a) @ (b - a)) / ((b - a) @ (b - a)), 0, 1)
+        best = np.minimum(best, np.linalg.norm(points - (a + t[:, None] * (b - a)), axis=1))
+    return best
+
+
+def band(line, start, end, width, step=5.0):
+    """Polygon of a band `width` wide along a polyline, from path distance start to end."""
+    seg = np.linalg.norm(np.diff(line, axis=0), axis=1)
+    s = np.r_[0, np.cumsum(seg)]
+    at = np.arange(start, end, step).tolist() + [end]
+    centre = np.column_stack([np.interp(at, s, line[:, 0]), np.interp(at, s, line[:, 1])])
+    i = np.clip(np.searchsorted(s, at, side="right") - 1, 0, len(seg) - 1)
+    direction = (line[i + 1] - line[i]) / seg[i][:, None]
+    normal = np.column_stack([direction[:, 1], -direction[:, 0]])     # to the right
+    return np.vstack([centre - normal * width / 2, (centre + normal * width / 2)[::-1]])
+
+
+def corridor_box(line_utm, pad_yd):
+    """Photo-pixel box (c0, r0, c1, r1) around a UTM polyline, padded by pad_yd."""
+    cols = (line_utm[:, 0] - PHOTO_X0) / PIXEL_M
+    rows = (PHOTO_Y0 - line_utm[:, 1]) / PIXEL_M
+    pad = pad_yd * YD / PIXEL_M
+    return int(cols.min() - pad), int(rows.min() - pad), int(cols.max() + pad), int(rows.max() + pad)
+
+
+def auto_bunkers(line_utm):
+    """Outlines (photo pixels) of wide, beige sand blobs near the centreline."""
+    c0, r0, c1, r1 = corridor_box(line_utm, TREE_CORRIDOR)
+    rgb = np.asarray(Image.open(PHOTO))[r0:r1, c0:c1]
+    sand = find_sand(rgb) & (rgb[..., 0].astype(float) - rgb[..., 2] > 15)
+    keep = []
+    for line in contourpy.contour_generator(z=sand.astype(float)).lines(0.5):
+        m = line * PIXEL_M                                # metres
+        area = polygon_area(m)
+        perimeter = np.linalg.norm(np.diff(np.vstack([m, m[:1]]), axis=0), axis=1).sum()
+        length = np.max(np.linalg.norm(m[:, None, ::1] - m[None, :, ::1], axis=2)) if len(m) < 2000 else np.inf
+        wide_or_short = 2 * area / perimeter >= MIN_BUNKER_WIDTH or length < POT_BUNKER
+        if AUTO_MIN_BUNKER_M2 <= area <= MAX_BUNKER_M2 and length < MAX_BUNKER_LENGTH and wide_or_short:
+            keep.append(line + [c0, r0])
+    return keep
+
+
+def trace_bunkers(spec, line_utm=None):
+    """Outlines (photo pixels) of the sand blobs inside the hand-drawn boundary (or found
+    automatically, see auto_bunkers)."""
+    if spec.get("auto_bunkers"):
+        return auto_bunkers(line_utm)
     if spec["boundary"] is None:
         return []
     photo = np.asarray(Image.open(PHOTO))
@@ -145,15 +253,9 @@ def trace_bunkers(spec):
     return [line + [c0, r0] for line in contourpy.contour_generator(z=sand.astype(float)).lines(0.5)]
 
 
-def trace_trees(tee, green):
-    """Tree outlines (photo pixels): dark blobs within TREE_CORRIDOR yards of the line."""
-    corner = pixel_to_utm([[0, 0]])[0]
-    ends = np.array([tee, green])
-    pad = (TREE_CORRIDOR + 40) * YD / PIXEL_M
-    cols = (ends[:, 0] - corner[0]) / PIXEL_M
-    rows = (corner[1] - ends[:, 1]) / PIXEL_M
-    c0, r0 = int(cols.min() - pad), int(rows.min() - pad)
-    c1, r1 = int(cols.max() + pad), int(rows.max() + pad)
+def trace_trees(line_utm):
+    """Tree outlines (photo pixels): dark blobs in a box around the centreline."""
+    c0, r0, c1, r1 = corridor_box(line_utm, TREE_CORRIDOR + 40)
     photo = Image.open(PHOTO).crop((c0, r0, c1, r1)).convert("L").filter(ImageFilter.GaussianBlur(TREE_BLUR))
     dark = np.asarray(photo).astype(float) < TREE_DARKNESS
     return [line + [c0, r0] for line in contourpy.contour_generator(z=dark.astype(float)).lines(0.5)]
@@ -162,12 +264,14 @@ def trace_trees(tee, green):
 def trace(number):
     """Trace one hole from the photo; returns its hole dict (lists, ready for JSON)."""
     spec = TRACING[number]
-    tee = tee_position(number)
-    green = pixel_to_utm([spec["green_centre"]])[0]
+    line_utm = centreline(number)
+    tee, green = line_utm[0], line_utm[-1]
+    line = to_hole(line_utm, tee, green)                   # centreline in hole yards
     bunkers = []
-    for line in trace_bunkers(spec):
-        poly = to_hole(pixel_to_utm(line), tee, green)
-        if polygon_area(poly) * YD**2 >= MIN_BUNKER_M2:
+    for outline in trace_bunkers(spec, line_utm):
+        poly = to_hole(pixel_to_utm(outline), tee, green)
+        near = distance_to_line(poly, line).min() < TREE_CORRIDOR
+        if near and polygon_area(poly) * YD**2 >= MIN_BUNKER_M2:
             bunkers.append(np.round(poly, 2).tolist())
     pin_y = float(np.linalg.norm(green - tee)) / YD
     radius = spec["green_radius"] * PIXEL_M / YD
@@ -176,14 +280,15 @@ def trace(number):
             "bunkers": bunkers, "par": spec.get("par", 3)}
     if hole["par"] > 3:
         trees = []
-        for line in trace_trees(tee, green):
-            poly = to_hole(pixel_to_utm(line), tee, green)
-            near = (np.abs(poly[:, 0]) < TREE_CORRIDOR) & (poly[:, 1] > 0) & (poly[:, 1] < pin_y + 40)
-            if near.any() and polygon_area(poly) * YD**2 >= MIN_TREE_M2:
+        for outline in trace_trees(line_utm):
+            poly = to_hole(pixel_to_utm(outline), tee, green)
+            near = distance_to_line(poly, line).min() < TREE_CORRIDOR
+            if near and polygon_area(poly) * YD**2 >= MIN_TREE_M2:
                 trees.append(np.round(poly, 1).tolist())
-        half, front = FAIRWAY_WIDTH / 2, pin_y - radius
+        length = np.linalg.norm(np.diff(line, axis=0), axis=1).sum()
         hole["trees"] = trees
-        hole["fairway"] = [[-half, FAIRWAY_START], [half, FAIRWAY_START], [half, front], [-half, front]]
+        hole["fairway"] = np.round(band(line, FAIRWAY_START, length - radius, FAIRWAY_WIDTH), 2).tolist()
+        hole["centreline"] = np.round(line, 2).tolist()
     return hole
 
 
@@ -197,6 +302,7 @@ def load(number):
     if "trees" in h:
         hole["trees"] = [np.array(t) for t in h["trees"]]
         hole["fairway"] = np.array(h["fairway"])
+        hole["centreline"] = np.array(h["centreline"])
     return hole
 
 
@@ -206,7 +312,7 @@ if __name__ == "__main__":
         json.dump(shapes, f)
     for n, h in shapes.items():
         d, r = h["pin"][1], h["green_radius"]
-        off = math.dist(utm17(*OSM_GREEN[int(n)]), pixel_to_utm([TRACING[int(n)]["green_centre"]])[0]) / YD
+        off = math.dist(utm17(*OSM_GREEN[int(n)]), pixel_to_utm([green_centre(int(n))])[0]) / YD
         print(f"Hole {n} (par {h['par']}): {d:.0f} yd to the middle, green depth {2 * r:.1f} yd, "
               f"{len(h['bunkers'])} bunkers, {len(h.get('trees', []))} trees, "
               f"OSM green point {off:.1f} yd from the green centre")

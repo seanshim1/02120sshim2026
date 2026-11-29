@@ -6628,3 +6628,174 @@ git push
 Then run `git status` to check nothing's left over, and reboot the app once.
 
 The trees question from before is still open too: if hole 18's right-hand trees were at 190–220 yd, who would aim left?
+
+**Student:** i have no idea for the first question. For question 2 it would be whoever drives longer than 190
+
+**Claude:** **Question 2:** close. What matters is whose drives **land** in the 190–220 yd zone, not just who hits it past 190.
+
+| Golfer | Average drive | Lands in 190–220? |
+|---|---|---|
+| High amateur | ~197 yd | Yes, right in it, so aim left |
+| Mid amateur | ~218 yd | Yes, so aim left |
+| Low amateur | ~229 yd | Partly; their spread reaches it, so probably a little left |
+| Tour pro | ~284 yd | No: the ball flies over and lands 60+ yd beyond, so aim at the middle |
+
+So it would flip compared with the real hole 18: the amateurs would move their aim, and the pro wouldn't. The rule is the one from before: you only aim away from hazards **where your ball comes down**.
+
+**Question 1:** let's work through it with numbers. Your ball is at **(−40, 210)**: 40 yd left of the centreline, 210 yd from the tee. The pin is at **(0, 360)**.
+
+**Step 1: what the shot model says.** It always imagines "pin straight ahead". The distance to the pin is √(40² + 150²) = **155 yd**. So a perfect shot comes out as (side = 0, along = 155): "0 yd sideways, 155 yd forward".
+
+**Step 2a: without turning,** we just add that to the ball:
+(−40, 210) + (0, 155) = **(−40, 365)**
+
+That's **40 yd left of the pin**. The ball flew straight up the hole, parallel to the centreline, as if the golfer were facing the original tee direction instead of the flag.
+
+**Step 2b: with turning,** "forward" means toward the pin:
+- forward = (40, 150) ÷ 155 = **(0.26, 0.97)**, mostly up the hole, a little to the right
+- ball + 155 × forward = (−40 + 155×0.26, 210 + 155×0.97) = (−40 + 40, 210 + 150) = **(0, 360)**, the pin.
+
+So **without the turn, every shot from off the centreline would miss the pin by however far off line the ball is.** The test `test_next_shot_from_the_side_lands_around_the_pin` exists to catch exactly that mistake.
+
+**Quick check (just yes or no):** from a ball right on the centreline, say (0, 210), would forgetting the turn cause a miss?
+
+**Student:** no
+
+**Claude:** Correct. From (0, 210) the pin is straight up the hole, so **forward = (0, 1)**, which is just the hole's own "up" direction. Turning by zero degrees changes nothing, so the shot lands at the pin either way.
+
+That's also why we needed **two** tests for this code:
+- **The centreline test** (it must equal the approach table) **can't** catch a missing turn, because on the centreline the turn does nothing.
+- **The off-to-the-side test** **can** catch it, because there a missing turn misses by 40 yd.
+
+That's a general testing idea, and it's useful for the exam: **a test only checks what it can fail on.** Choose cases where a mistake would actually show up.
+
+Next steps:
+1. **Commit and push** if you haven't yet:
+   ```
+   git add PLAN.md app.py optimize.py tests/test_optimize.py
+   git commit -m "your message"
+   git push
+   ```
+   Then `git status` to check, and reboot the app.
+2. **Then, before Dec 1:**
+   - trace the other par 4s and 5s (par 5s need one more shot)
+   - the per-round strokes-saved table (sub-question 3)
+   - the README write-up and the video
+
+When you've pushed, tell me which you'd like to start with. Given the time, I'd suggest the README next, so the write-up is safe, then more holes.
+
+**Student:** no lets keep building
+
+**Claude:** Okay, let's keep building. The rest of the course is **13 holes**: par 4s 1, 2, 4, 7, 9, 11, 12, 14 and 16, and par 5s 3, 5, 10 and 17. Most of them **bend** (doglegs of 11–43°), so a few general pieces come first:
+
+1. **Doglegs:** walk the tee back along the *bent* centreline by the scorecard distance, build the fairway band along the bend, and aim tee shots relative to the bent centreline.
+2. **Bunkers automatically:** instead of drawing a boundary to keep out cart paths on every hole, tell them apart by **width**. Paths are thin strips about 2 m wide; bunkers are wider blobs.
+3. **Par 5s:** one more shot. From beyond your reach, you hit a long shot toward the green and then play the approach.
+4. **Greens:** still by eye. I'll lay out all 13 greens on a grid with pixel coordinates so I can read each centre and radius.
+
+Starting with the greens:
+
+*Claude used Bash: `S=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`* (x2)
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/course.py`*
+
+*Claude used Bash: `python3 - <<'EOF' p='course.py'; s=open(p).read() def rep(a,b): global s assert a in s, a[:70]; s=s....`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, matplotlib; matplotlib.use('Agg'); import matplotlib.pyplo...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, course def stats(n): line=course.centreline(n); out=[] for...`*
+
+*Claude used Bash: `python3 - <<'EOF' p='course.py'; s=open(p).read() def rep(a,b): global s assert a in s, a[:70]; s=s....`*
+
+*Claude used Bash: `python3 - <<'EOF' p='course.py'; s=open(p).read() old='''MIN_BUNKER_WIDTH, POT_BUNKER, MAX_BUNKER_LE...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+*Claude used Bash: `python3 - <<'EOF' p='shots.py'; s=open(p).read() def rep(a,b): global s assert a in s, a[:70]; s=s.r...`*
+
+*Claude used Bash: `python3 - <<'EOF' p='optimize.py'; s=open(p).read() a=s.index('def scipy_free_erfinv'); b=s.index('d...`*
+
+*Claude used Bash: `python3 - <<'EOF' p='optimize.py'; s=open(p).read() old=''' for i in np.nonzero(LONG_DISTANCES > rea...`*
+
+*Claude used Bash: `.venv/bin/python -m pytest -q tests 2>&1 | grep -E "^(FAILED|E )" | head -20; .venv/bin/python -c " ...`*
+
+*Claude used Bash: `python3 - <<'EOF' p='scoring.py'; s=open(p).read() def rep(a,b): global s assert a in s, a[:70]; s=s...`*
+
+**Claude:** Now the tests, including the tee check. First, how much shorter than the scorecard is each map line?
+
+*Claude used Bash: `sed -i '' 's/ rough, sand = scoring.short_game("Tour pro", 12)/ rough, sand, _ = scoring.short_game(...`*
+
+*Claude used Bash: `python3 - <<'EOF' p='tests/test_course.py'; s=open(p).read() old_a=s.index('def test_map_green_point...`*
+
+*Claude used Bash: `python3 - <<'EOF' p='tests/test_course.py'; s=open(p).read() old='''def test_fairway_band_follows_th...`*
+
+*Claude used Bash: `.venv/bin/python -c " import optimize, numpy as np, shots for k in shots.SKILLS: fw,ro=optimize.appr...`*
+
+*Claude used Bash: `python3 - <<'EOF' p='optimize.py'; s=open(p).read() def rep(a,b): global s assert a in s, a[:70]; s=...`*
+
+*Claude used Bash: `cat >> tests/test_optimize.py <<'EOF' def test_further_from_the_green_is_never_easier(): # A behavio...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, matplotlib; matplotlib.use('Agg'); import matplotlib.pyplo...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, matplotlib; matplotlib.use('Agg'); import matplotlib.pyplo...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, matplotlib; matplotlib.use('Agg'); import matplotlib.pyplo...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+*Claude used Bash: `python3 - <<'EOF' p='optimize.py'; s=open(p).read() def rep(a,b): global s assert a in s, a[:70]; s=...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, course, optimize for n in range(1,19): h=course.load(n) if...`*
+
+*Claude used Bash: `cat >> tests/test_course.py <<'EOF' def test_pro_scores_match_broadie_length_formula_on_every_par_4_...`*
+
+**Claude:** All 52 tests pass. I'll record this in PLAN.md and run the app over all 19 holes one more time:
+
+*Claude used Bash: `python3 - <<'EOF' p='PLAN.md'; s=open(p).read() old="Shots landing in trees near the green are score...`*
+
+**Claude:** All 18 South Park holes are now in the app. All 52 tests pass, and every hole loads without errors, including the next-shot mode.
+
+## What's new
+1. **13 more holes traced** (the par 4s and par 5s):
+   - **Doglegs:** the tee is found by walking back along the bent centreline by the scorecard distance, and the fairway band follows the bend.
+   - **Automatic bunkers:** cart paths are told apart from bunkers by shape (paths are thin and long; bunkers are wide or short). On hole 6, which we traced by hand, it finds the same main bunkers (380 / 95 / 74 m² vs 387 / 77 / 74).
+2. **Par 5s and long shots:**
+   - If the green is beyond your longest fairway club (pro 243 yd → high amateur 169 yd), you **lay up** toward it and play on from where it lands.
+   - Before this, the model let a high amateur reach 280 yd greens with a 3-wood.
+3. **Seams between models smoothed out:**
+   - The chip data (measured at 20–60 yd) and the approach data (100–150 yd) are each used where they were measured, with a blend from 60 to 100 yd.
+   - A new test, **"further from the green is never easier"**, caught two jumps where one model handed over to another.
+4. **"Trouble" beyond 40 yd from the centreline:**
+   - Without it, the model cut the dogleg on hole 10 over **light-coloured trees** that our darkness rule can't see.
+   - Now landing far off line counts like the trees.
+
+## Results
+- **Hole 10:** amateurs should aim **16–22 yd left**, cutting part of the corner, which saves **0.04–0.07 strokes**.
+- **Hole 7:** 6–9 yd left, saving 0.01–0.02.
+- **Everywhere else**, aiming down the middle (or at the flag) costs at most 0.01.
+
+## Checks
+- **Pro vs Broadie's length formula**, on every par 4 and 5: within 0.2 strokes (test).
+- **Amateurs are 0.3–0.8 strokes too good on par 4s and 5s.** Our drives have no topped shots or out-of-bounds. That's a limitation to state in the README.
+
+**Quick question:** the test "further from the green is never easier" isn't checking a published number. Why is it still a good test? (Hint: what does it say about golf that has to be true no matter what?)
+
+## Commit
+Two short lines this time, so nothing gets cut off:
+```
+git add PLAN.md app.py course.py data/south_park_shapes.json optimize.py scoring.py shots.py
+git add tests/test_course.py tests/test_optimize.py tests/test_scoring.py
+git commit -m "your message"
+git push
+```
+Run `git status` afterwards, then reboot the app.
+
+**Next:** the **round table**, the strokes saved per hole and per round for each skill level. That's the answer to sub-question 3.

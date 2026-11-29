@@ -27,12 +27,11 @@ AIRS = {"Standard (sea level, 15 °C)": flight.RHO,
         # Median daytime air density at South Park, Apr-Oct 2021-2025, from the Open-Meteo
         # data via flight.air_density (see PLAN.md, Phase 2).
         "South Park, typical day (6.5% thinner)": 1.146}
-HOLES = {"Test hole: 150-yd approach, water on the right": main.HOLE,
-         "South Park hole 6: par 3, bunkers around the green": course.load(6),
-         "South Park hole 8: par 3, one bunker front-left": course.load(8),
-         "South Park hole 13: par 3, 233 yd, no bunkers": course.load(13),
-         "South Park hole 15: par 3, no bunkers": course.load(15),
-         "South Park hole 18: par 4, 357 yd, trees both sides": course.load(18)}
+DESCRIBE = {3: "par 3", 4: "par 4", 5: "par 5"}
+HOLES = {"Test hole: 150-yd approach, water on the right": main.HOLE}
+for _n in range(1, 19):
+    _h = course.load(_n)
+    HOLES[f"South Park hole {_n}: {DESCRIBE[_h['par']]}, {course.scorecard_yards(_n):.0f} yd"] = _h
 LIE_COLOURS = {"fairway": "yellowgreen", "rough": "tab:orange", "trees": "darkgreen", "sand": "khaki", "green": "tab:green"}
 # Whose bunker play to simulate; the sand save rates are Broadie (2008)'s for those groups.
 # None = the same as the skill level.
@@ -82,9 +81,10 @@ if np.isfinite(hole["water_x"]):
              f"with water everywhere more than {hole['water_x']:.0f} yd right of the pin. "
              f"Each aim is tested with {shots.SHOTS:,} simulated shots.")
 elif hole.get("par", 3) > 3:
-    st.write(f"Par {hole['par']}, {pin[1]:.0f} yd. You choose where to aim the TEE SHOT (left/right of "
-             f"the centreline, at your average drive); every approach is then aimed at the flag "
-             f"(Broadie & Ko's one-shot lookahead). Green, bunker and {len(hole['trees'])} tree clusters "
+    st.write(f"Par {hole['par']}, {pin[1]:.0f} yd tee to green in a straight line. You choose where to "
+             f"aim the TEE SHOT (left/right of the centreline at your average drive; doglegs aim along "
+             f"the bend); after that every shot is aimed at the flag, laying up with your longest "
+             f"fairway club when the green is out of reach (Broadie & Ko's one-shot lookahead). Green, bunker and {len(hole['trees'])} tree clusters "
              f"traced from the USDA NAIP aerial photo. Each aim is tested with {shots.SHOTS:,} drives.")
 else:
     st.write(f"{pin[1]:.0f} yd from the white tee to the middle of the green (radius "
@@ -119,23 +119,23 @@ if par4:
 if next_shot:
     b1, b2 = st.columns(2)
     ball_y = b1.slider("Your ball: yards from the tee", 0, int(pin[1]) - 1, 230)
-    ball_x = b2.slider("Your ball: yards left (-) / right (+) of the centreline", -60, 60, 0)
+    ball_x = b2.slider("Your ball: yards left (-) / right (+) of the straight tee-to-green line", -100, 100, 0)
     ball = (float(ball_x), float(ball_y))
     lie = optimize.ball_lie(ball, hole)
     d_pin = float(np.hypot(*(pin - np.array(ball))))
     fairway_v, rough_v = optimize.approach_values(name, hole["green_radius"], shots.SHAPES[shape])
-    rough_chip, sand_chip = scoring.short_game(name, hole["green_radius"], bunker_skill)
+    rough_chip, sand_chip, fairway_chip = scoring.short_game(name, hole["green_radius"], bunker_skill)
     if lie == "green":
         st.success(f"On the green, {d_pin * scoring.FEET_PER_YARD:.0f} ft from the hole: "
                    f"{float(scoring.avg_putts(d_pin * scoring.FEET_PER_YARD, name)):.2f} putts on average.")
         st.stop()
     if lie == "trees":
         st.warning(f"In the trees, {d_pin:.0f} yd out. The model punches out to the fairway, a third of "
-                   f"the way closer: {1 + np.interp(d_pin * 2 / 3, scoring.DISTANCES, fairway_v):.2f} "
+                   f"the way closer: {1 + np.interp(d_pin * 2 / 3, optimize.LONG_DISTANCES, fairway_v):.2f} "
                    f"strokes to hole out on average.")
         st.stop()
     if lie == "sand" or d_pin < optimize.CHIP_LIMIT:
-        table = sand_chip if lie == "sand" else rough_chip
+        table = {"sand": sand_chip, "fairway": fairway_chip}.get(lie, rough_chip)
         st.success(f"{'Bunker shot' if lie == 'sand' else 'Chip'} from {d_pin:.0f} yd: play at the flag. "
                    f"{np.interp(d_pin, scoring.DISTANCES, table):.2f} strokes to hole out on average.")
         st.stop()
@@ -181,8 +181,10 @@ if par4:
         ax1.plot([ball[0], aim_point[0]], [ball[1], aim_point[1]], "k:", lw=1)
         ax1.plot(*aim_point, "kx", ms=12, mew=3)
     else:
-        ax1.plot(aim, np.median(clouds[k][:, 1]), "kx", ms=12, mew=3)
-    ax1.set(xlim=(-70, 70), ylim=(-10, pin[1] + 40), aspect="equal", xlabel="yards left / right",
+        ax1.plot(*optimize.tee_target(aim, name, hole, shots.SHAPES[shape]), "kx", ms=12, mew=3)
+    xs = np.r_[hole["centreline"][:, 0], pin[0]]
+    ax1.set(xlim=(min(-70, xs.min() - 50), max(70, xs.max() + 50)), ylim=(-10, pin[1] + 40), aspect="equal",
+            xlabel="yards left / right",
             ylabel="yards from the tee",
             title=f"Where the {'next shots' if next_shot else 'drives'} land ({plots.SHOW:,} shown)")
 else:
@@ -210,9 +212,12 @@ st.caption("Model notes: ball flight from flight.py (3-D: drag, spin lift, wind,
            "(2008) Table 2 (median miss from 100-150 yd); 'Don't know' assumes a round miss pattern, "
            "because no published data gives its shape at this distance. South Park holes: everything that is "
            "not green, sand, trees or fairway counts as rough, the pin is in the middle of the green, "
-           "and oval greens are replaced by the circle of the same area. Par 4 (hole 18): drives follow "
+           "and oval greens are replaced by the circle of the same area. Par 4s and 5s: drives follow "
            "Broadie & Ko's model with Broadie (2008) tee-shot data (no topped or out-of-bounds drives); "
-           "the fairway is an assumed 30-yd band (its edges are not visible in the photo); from the trees "
+           "the fairway is an assumed 30-yd band along the centreline (its edges are not visible in the photo); "
+           "more than 40 yd from the centreline counts as trouble (untraced trees, other holes); from the trees "
            "you punch out a third of the way; approach accuracy measured at 100-150 yd is used at every "
-           "distance (too optimistic beyond ~200 yd). Next shot: aims are measured across the line from your "
+           "distance between 100 yd and your reach (your longest fairway club = the tour 3-wood scaled by your "
+           "drive); beyond reach you lay up and land in the fairway half the time. A few wide cart-path "
+           "sections may show up as bunkers.  Next shot: aims are measured across the line from your "
            "ball to the pin; shots that land in trees near the green are scored as rough.")
