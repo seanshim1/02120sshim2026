@@ -1,6 +1,8 @@
 """Shots: random landing spots for a golfer of a given skill.
 
 Knows nothing about scoring. Uses flight.py only to turn ball speed into carry.
+The club is the one whose PGA Tour carry is closest to the distance (club_for); no driver
+from the fairway. Tee shots on par 4s use Broadie & Ko's model directly (tee_points).
 
 How the shot errors are set (calibrate):
   - SIZE comes from the skill level: Broadie (2008) Table 2, median remaining distance after
@@ -23,6 +25,15 @@ CALIBRATION_SHOTS = 20_000
 SKILLS = {"Tour pro": 0.054, "Low amateur (70-83)": 0.087,
           "Mid amateur (84-97)": 0.120, "High amateur (97-120)": 0.173}
 
+# Same, from the rough (Broadie 2008, Table 2). Tour pro = Pro1, as above.
+ROUGH_SKILLS = {"Tour pro": 0.111, "Low amateur (70-83)": 0.104,
+                "Mid amateur (84-97)": 0.135, "High amateur (97-120)": 0.184}
+
+# Tee shots (Broadie 2008, Table 1): 75th-percentile drive (yd) and direction spread (deg).
+DRIVE_75 = {"Tour pro": 297, "Low amateur (70-83)": 248, "Mid amateur (84-97)": 237, "High amateur (97-120)": 216}
+TEE_DIR_SD = {"Tour pro": 4.0, "Low amateur (70-83)": 5.4, "Mid amateur (84-97)": 6.4, "High amateur (97-120)": 8.1}
+Z75 = 0.674                                          # standard normal 75th percentile
+
 DEFAULT_RATIO = 1.0
 SHAPES = {"Don't know": None, "Mostly left/right": 0.7, "About even": 1.0,
           "Mostly short/long": 2.0, "Very short/long": 3.0}
@@ -33,24 +44,31 @@ SHORT_GAME_RATIO = {"Tour pro": 1.5, "Low amateur (70-83)": 3.2,
                     "Mid amateur (84-97)": 3.3, "High amateur (97-120)": 3.1}
 
 
+def club_for(distance):
+    """The club (not the driver) whose PGA Tour carry is closest to `distance` yards."""
+    clubs = flight.clubs.drop("Driver")
+    return (clubs.carry_yards - distance).abs().idxmin()
+
+
 @functools.lru_cache
 def conditions(pin_y, tilt_deg=0.0, wind_mph=(0.0, 0.0), rho=flight.RHO):
-    """A 9-iron in these conditions, tabulated against ball speed once, then interpolated:
+    """The club for pin_y yards (club_for) in these conditions, tabulated against ball speed
+    once, then interpolated:
     carry_of_speed (yards down the line), drift_of_speed (yards right, from wind and curve),
     and base_speed, the speed whose carry in these conditions is exactly pin_y yards (the
     golfer allows for the wind in distance, e.g. more club into a headwind)."""
-    nine = flight.clubs.loc["9 Iron"]
-    speeds = np.linspace(40, 160, 49)                # 2.5 mph steps; wide enough that wild shots are not clamped
-    drifts, carries = flight.landings(speeds, nine.launch_angle_deg, nine.spin_rate_rpm,
-                                      tilt_deg, wind_mph, rho)   # all 49 flights at once
+    club = flight.clubs.loc[club_for(pin_y)]
+    speeds = np.linspace(40, 240, 81)                # 2.5 mph steps; wide enough for wild shots and long approaches
+    drifts, carries = flight.landings(speeds, club.launch_angle_deg, club.spin_rate_rpm,
+                                      tilt_deg, wind_mph, rho)   # all 81 flights at once
     carry_of_speed = lambda s: np.interp(s, speeds, carries)
     drift_of_speed = lambda s: np.interp(s, speeds, drifts)
     return carry_of_speed, drift_of_speed, flight.speed_for_carry(pin_y, speeds, carries)
 
 
 def nine_iron(pin_y):
-    """Carry as a function of ball speed for a 9-iron in still, standard air, and the ball
-    speed whose carry is exactly pin_y yards."""
+    """Carry as a function of ball speed for the club for pin_y (a 9-iron at 150 yd) in still,
+    standard air, and the ball speed whose carry is exactly pin_y yards."""
     carry_of_speed, _, base_speed = conditions(pin_y)
     return carry_of_speed, base_speed
 
@@ -87,10 +105,25 @@ def landing_points(aim_x, pin_y, dir_sd, speed_sd, rng, carry_of_speed, base_spe
                             dist * np.cos(angle) - side * np.sin(angle)])
 
 
+def tee_points(aim_x, skill, rng, n=SHOTS, ratio=None):
+    """n drives aimed at (aim_x, d), Broadie & Ko eqs. 11-12 (bk_points), where d is the
+    skill's average drive. Direction spread from Table 1; distance spread = ratio x direction
+    spread (in radians), the same shape rule as approaches. The 75th-percentile drive is
+    d (1 + Z75 x sigma_dist), so d = DRIVE_75 / (1 + Z75 x sigma_dist)."""
+    ratio = DEFAULT_RATIO if ratio is None else ratio
+    sigma_dist = ratio * math.radians(TEE_DIR_SD[skill])
+    d = DRIVE_75[skill] / (1 + Z75 * sigma_dist)
+    p = bk_points(math.hypot(aim_x, d), TEE_DIR_SD[skill], sigma_dist, rng, n)
+    turn = math.atan2(aim_x, d)                      # rotate from "straight up" to the aim
+    return np.column_stack([p[:, 0] * math.cos(turn) + p[:, 1] * math.sin(turn),
+                            -p[:, 0] * math.sin(turn) + p[:, 1] * math.cos(turn)])
+
+
 @functools.lru_cache
-def calibrate(skill, pin_y, ratio=None):
+def calibrate(skill, pin_y, ratio=None, lie="fairway"):
     """Direction spread (degrees) and speed spread (fraction) for landing_points, so that
-      1. the median miss is SKILLS[skill] of the distance (Broadie's accuracy), and
+      1. the median miss is SKILLS[skill] (ROUGH_SKILLS from the rough) of the distance
+         (Broadie's accuracy), and
       2. depth spread = ratio x width spread (the shape; None means DEFAULT_RATIO).
 
     Width spread is about pin_y * tan(dir_sd). A small change in ball speed changes the carry
@@ -110,10 +143,11 @@ def calibrate(skill, pin_y, ratio=None):
                            carry_of_speed, base_speed, n=CALIBRATION_SHOTS)
         return np.median(np.hypot(p[:, 0], p[:, 1] - pin_y)) / pin_y
 
+    target = (ROUGH_SKILLS if lie == "rough" else SKILLS)[skill]
     lo, hi = 0.01, 20.0
     for _ in range(30):
         mid = (lo + hi) / 2
-        if median_left(mid) < SKILLS[skill]:
+        if median_left(mid) < target:
             lo = mid                                 # too accurate: answer is above mid
         else:
             hi = mid                                 # too wild: answer is below mid

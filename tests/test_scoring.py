@@ -1,7 +1,8 @@
 """Tests for scoring.py: strokes to finish from a landing spot.
 
-One landing spot per lie (green, rough, water, sand), each worked out by hand from the tables,
-and the bunker-skill (sand save) adjustment.
+One landing spot per lie (green, rough, water, sand), each worked out by hand from the tables;
+then the simulated short game: it must reproduce the PGA table with pro numbers and
+Broadie's sand save rates, and amateur putting must hit Broadie's putting facts.
 """
 import numpy as np
 import scoring
@@ -31,26 +32,60 @@ def test_water_adds_penalty_and_drop():
     assert abs(scoring.strokes_to_finish(points, HOLE)[0] - 3.54) < 1e-9
 
 
-# ---- bunker skill (sand save %) ----
-BUNKER_HOLE = {"pin": (0, 150), "green_radius": 14, "water_x": np.inf,
-               "bunkers": [np.array([[-1.0, 169.0], [1.0, 169.0], [1.0, 171.0], [-1.0, 171.0]])]}
-IN_BUNKER = np.array([[0.0, 170.0]])                 # 20 yd past the pin, inside the bunker
+# ---- the simulated short game ----
+
+def test_pro_short_game_matches_table_9():
+    # With pro chip accuracy and PGA putting, the simulated short game must reproduce Broadie's
+    # PGA rough and sand columns at 20-60 yd (where the chip data was measured). Measured
+    # error <= 0.14 (one median accuracy for the whole 20-60 yd range; green size 10-14 yd
+    # changes it by ~0.03). Tolerance 0.15.
+    rough, sand = scoring.short_game("Tour pro", 12)
+    for d in (20, 30, 40, 50, 60):
+        row = scoring.strokes[scoring.strokes.distance_yards == d].iloc[0]
+        assert abs(rough[d] - row.rough) < 0.15, (d, rough[d], row.rough)
+        assert abs(sand[d] - row.sand) < 0.15, (d, sand[d], row.sand)
 
 
-def test_simple_sand_model_matches_pro_table():
-    # The model behind the sand-save input: up and down (2) or not (3), so strokes = 3 - p.
-    # With the PGA sand save (50%) that must reproduce Table 9's sand column at 10-20 yd.
-    for d in (10, 20):
-        table = np.interp(d, scoring.strokes.distance_yards, scoring.strokes.sand)
-        assert abs((3 - scoring.PRO_SAND_SAVE) - table) < 0.1, (d, table)
+def test_sand_save_matches_broadie():
+    # Independent check: the model never sees the sand save %. From a 15-yd greenside bunker,
+    # up and down = bunker shot on the green, then a one-putt. Simulated 59/25/14/6% vs
+    # Broadie 50/26/17/7%. Tolerance 10 points.
+    r = scoring.median_leave
+    for skill, group in scoring.GROUP.items():
+        leave = r(skill, "sand") * 15 / scoring.MEDIAN_TO_SIGMA * scoring.RAYLEIGH
+        sim = np.where(leave <= 12, scoring.one_putt_prob(leave * scoring.FEET_PER_YARD, skill), 0).mean()
+        assert abs(sim - scoring.groups.loc[group, "sand_save_pct"] / 100) < 0.10, (skill, sim)
 
 
-def test_sand_save_adds_the_difference():
-    # Pro sand save leaves the table unchanged (2.53 at 20 yd); a 7% sand save adds
-    # 0.50 - 0.07 = 0.43 strokes. Only sand changes: the rough is still the pro value.
-    pro = scoring.strokes_to_finish(IN_BUNKER, BUNKER_HOLE)[0]
-    poor = scoring.strokes_to_finish(IN_BUNKER, BUNKER_HOLE, sand_save=0.07)[0]
-    assert abs(pro - 2.53) < 1e-9
-    assert abs(poor - (2.53 + 0.43)) < 1e-9
-    rough = np.array([[0.0, 130.0]])
-    assert scoring.strokes_to_finish(rough, BUNKER_HOLE, 0.07)[0] == scoring.strokes_to_finish(rough, BUNKER_HOLE)[0]
+def test_amateur_putting_hits_broadie_facts():
+    # Code check (true by construction): after stretching, each group makes 50% from its
+    # 50% distance and averages 2 putts from its 2-putt distance. Worse groups putt worse.
+    for skill, group in scoring.GROUP.items():
+        if skill == "Tour pro":
+            continue
+        g = scoring.groups.loc[group]
+        assert abs(scoring.one_putt_prob(g.putt_50pct_distance_ft, skill) - 0.5) < 0.01
+        assert abs(scoring.avg_putts(g.avg_two_putt_distance_ft, skill) - 2.0) < 0.01
+    from_10ft = [float(scoring.avg_putts(10, s)) for s in scoring.GROUP]
+    assert all(np.diff(from_10ft) > 0), from_10ft
+
+
+def test_table_matches_chip_until_on_green_trials():
+    # Sean's idea, as a second way to compute the same thing: play out random trials (chip
+    # until the ball is on the green, then putt) and average. short_game gets the same answer
+    # with no randomness by repeating the table calculation until it stops changing.
+    # 10,000 trials have standard error ~0.003; tolerance 0.015 (5 standard errors).
+    skill, radius = "High amateur (97-120)", 12
+    leave = scoring.median_leave(skill, "rough")
+    rng = np.random.default_rng(1)
+    for start in (20, 40):
+        results = []
+        for _ in range(10_000):
+            d, shots = start, 0
+            while True:
+                shots += 1
+                d = leave * d / scoring.MEDIAN_TO_SIGMA * np.sqrt(-2 * np.log(1 - rng.random()))
+                if d <= radius:
+                    break
+            results.append(shots + float(scoring.avg_putts(d * scoring.FEET_PER_YARD, skill)))
+        assert abs(np.mean(results) - scoring.short_game(skill, radius)[0][start]) < 0.015, start

@@ -1,7 +1,7 @@
 """Tests for shots.py: the calibrated shot errors.
 
 Every miss shape must keep the skill level's accuracy (Broadie's median miss) and give the
-shape it was asked for.
+shape it was asked for. Drives must match Broadie's tee-shot spread and distance.
 """
 import numpy as np
 import shots
@@ -38,3 +38,14 @@ def test_shape_comes_out_as_asked():
             asked = shots.DEFAULT_RATIO if ratio is None else ratio
             _, shape = measure(skill, ratio)
             assert abs(shape / asked - 1) < 0.05, (skill, asked, shape)
+
+
+def test_tee_points_match_broadie_tee_data():
+    # Code check: drives' direction spread is Table 1's tee_direction_sd_deg and their
+    # 75th-percentile distance is Table 1's tee_75pct_distance_yd (2% / 1%).
+    for skill in shots.SKILLS:
+        p = shots.tee_points(0, skill, np.random.default_rng(3), n=100_000)
+        angle_sd = np.degrees(np.std(np.arctan2(p[:, 0], p[:, 1])))
+        assert abs(angle_sd / shots.TEE_DIR_SD[skill] - 1) < 0.02, (skill, angle_sd)
+        d75 = np.percentile(np.hypot(p[:, 0], p[:, 1]), 75)
+        assert abs(d75 / shots.DRIVE_75[skill] - 1) < 0.01, (skill, d75)

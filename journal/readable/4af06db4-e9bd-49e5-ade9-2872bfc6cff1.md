@@ -6533,3 +6533,28 @@ git commit -m "your message"
 git push
 ```
 Reboot the live app from Manage app after pushing, since several modules changed. The first load of hole 18 takes about 6 seconds while it builds the approach table.
+
+**Student:** the app has errors. I tried rebooting multiple times. Can you check if everything is working
+
+**Claude:** I'll check what's on GitHub first, then run the app in the clean Python 3.11 environment as a stand-in for the cloud.
+
+*Claude used Bash: `git fetch -q 2>/dev/null; git log --oneline -3 2>/dev/null; git status -sb 2>/dev/null | grep -v jou...`*
+
+*Claude used Bash: `git show --stat --oneline c36e928 2>/dev/null | grep -v journal`*
+
+*Claude used Bash: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+**Claude:** The app was broken because your last commit left some files behind, not because of a bug in the code. With all the files together, it runs without errors on all six holes on a clean Python 3.11.
+
+To fix the live app, commit the remaining files. The `git add` line is shorter this time so it won't get cut off:
+```
+git add optimize.py scoring.py shots.py
+git add tests/test_optimize.py tests/test_scoring.py tests/test_shots.py figures/best_aim.png
+git commit -m "your message"
+git push
+```
+Then reboot the app once from Manage app.
+
+**A habit worth keeping:** before you push, run `git status`. If any of your files still show as modified (` M`), they weren't included in the commit. That would have caught this one.
+
+When it's live, tell me and we'll check it. The quiz question from before is still open: why does the pro aim left on hole 18 while the high amateur stays in the middle?

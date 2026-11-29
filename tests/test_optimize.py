@@ -3,7 +3,9 @@
 No water -> aim at the centre; water on one side -> aim moves away as scatter grows, and
 more so for sideways misses; common random numbers make neighbouring aims precise;
 crosswind and fade/draw shift the best aim by the amount of drift; worse bunker players aim
-further from a one-sided bunker.
+further from a one-sided bunker. Par 4s: pro approach values match Broadie, a symmetric
+hole aims down the middle, one-sided trees push the tee aim away, and the pro's score
+matches Broadie's length formula.
 """
 import numpy as np
 import main
@@ -89,14 +91,65 @@ def test_curve_and_crosswind_shift_aim_by_the_drift():
 
 
 def test_worse_bunker_players_aim_further_from_a_bunker():
-    # A bunker on one side only (where the test hole has water): as sand save gets worse,
-    # the high amateur (widest scatter, so most shots reach the bunker) must aim at least as
-    # far from it, and the worst strictly further than with pro-level bunker play.
-    # Measured: 1, 3, 4, 4 yd left for sand save 50/26/17/7%.
+    # A bunker on one side only (where the test hole has water): as bunker play gets worse
+    # (tour -> high amateur), the high amateur (widest scatter, so most shots reach the
+    # bunker) must aim at least as far from it, and the worst strictly further than with
+    # tour-level bunker play. Measured: 1, -1, -3, -3 yd.
     bunker = np.array([[14.0, 130.0], [30.0, 130.0], [30.0, 170.0], [14.0, 170.0]])
     hole = {"pin": np.array([0.0, 150.0]), "green_radius": 14, "water_x": np.inf, "bunkers": [bunker]}
     bests = [optimize.best_aim(main.AIMS, optimize.sweep(main.AIMS, "High amateur (97-120)", hole,
-                                                         sand_save=p)[1])[0]
-             for p in sorted(scoring.SAND_SAVE.values(), reverse=True)]
+                                                         bunker_skill=b)[1])[0]
+             for b in SKILLS]
     assert all(np.diff(bests) <= 0), bests
     assert bests[-1] < bests[0], bests
+
+
+# ---- par 4s: tee shot + greedy approach ----
+STRAIGHT_PAR4 = {"pin": np.array([0.0, 360.0]), "green_radius": 14, "water_x": np.inf, "bunkers": [],
+                 "par": 4, "trees": [], "fairway": np.array([[-15, 100], [15, 100], [15, 346], [-15, 346]])}
+
+
+def test_pro_approach_values_match_broadie():
+    # Simulated pro approaches (Table 2 accuracy, pro short game) must reproduce Broadie's PGA
+    # fairway and rough columns where the accuracy data was measured (100-180 yd). Measured
+    # error <= 0.10. Beyond ~200 yd the model is too optimistic (0.2-0.4), a stated limit.
+    # Tolerance 0.12.
+    fairway, rough = optimize.approach_values("Tour pro", 12)
+    for d in (100, 120, 140, 160, 180):
+        row = scoring.strokes[scoring.strokes.distance_yards == d].iloc[0]
+        assert abs(fairway[d] - row.fairway) < 0.12, (d, fairway[d], row.fairway)
+        assert abs(rough[d] - row.rough) < 0.12, (d, rough[d], row.rough)
+
+
+def test_symmetric_par4_aims_down_the_middle():
+    # No trees, a fairway centred on the line: by symmetry the middle is best. The high
+    # amateur's curve is so flat (0.002 strokes from -10 to +10 yd: drives spread ~ +-28 yd)
+    # that its minimum wanders +-3 yd with the seed, so the check for both is that aiming
+    # down the middle costs < 0.002 strokes; the pro's sharper curve must also bottom out
+    # within 2 yd of the middle.
+    aims = np.arange(-10, 11, 1.0)
+    for name in ("Tour pro", "High amateur (97-120)"):
+        _, means = optimize.tee_sweep(aims, name, STRAIGHT_PAR4)
+        assert means[aims == 0][0] - means.min() < 0.002, name
+        if name == "Tour pro":
+            assert abs(optimize.best_aim(aims, means)[0]) <= 2
+
+
+def test_trees_on_one_side_push_the_tee_aim_away():
+    # Trees all along the right edge of the fairway: nobody should aim right, and the pro
+    # (who hits it furthest and straightest, so aims precisely) should aim strictly left.
+    hole = dict(STRAIGHT_PAR4, trees=[np.array([[16.0, 150], [60, 150], [60, 340], [16, 340]])])
+    aims = np.arange(-20, 11, 1.0)
+    bests = {name: optimize.best_aim(aims, optimize.tee_sweep(aims, name, hole)[1])[0]
+             for name in ("Tour pro", "High amateur (97-120)")}
+    assert all(b <= 0 for b in bests.values()), bests
+    assert bests["Tour pro"] < 0, bests
+
+
+def test_pro_par4_score_matches_broadie_formula():
+    # Broadie (2012): a PGA pro averages 2.38 + 0.0041 x length on a par 4/5 (skill_benchmarks
+    # sheet). Straight 360-yd hole, no trees: 3.856. Measured ~3.81 on hole 18 (357 yd).
+    # Tolerance 0.1 (approach values within ~0.1 of Broadie's table).
+    aims = np.array([0.0])
+    _, means = optimize.tee_sweep(aims, "Tour pro", STRAIGHT_PAR4)
+    assert abs(means[0] - (2.38 + 0.0041 * 360)) < 0.1, means[0]
