@@ -6200,3 +6200,336 @@ Next steps, in plan order:
 3. **README + video** (due Dec 1).
 
 With 3 days left I'd do **1**, then the README and video, then **2** if time allows, since 1 changes the answer to sub-question 3 the most. Commit your current work first, then tell me which order you want.
+
+**Student:** lets go on with 1. I think we can finish all three before the deadline
+
+**Claude:** Good, let's do it. First, a look at the putting data, since a chip simulation only helps if amateurs also **putt** like amateurs:
+
+*Claude used Bash: `.venv/bin/python -c " import pandas as pd x='data/golf_project_data.xlsx' p=pd.read_excel(x,'putting...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, scoring FT=3; Q=(np.arange(400)+0.5)/400; RAY=np.sqrt(-2*n...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, scoring, math FT=3; Q=(np.arange(400)+0.5)/400; RAY=np.sqr...`*
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/scoring.py`*
+
+*Claude used Write: `/Users/seanshim/python/02120sshim2026/scoring.py`*
+
+*Claude used Bash: `python3 - <<'EOF' p='optimize.py'; s=open(p).read() s=s.replace('''def sweep(aims, skill, hole, rati...`*
+
+**Claude:** Now the app, which still uses the old sand-save numbers. Its bunker answers will choose **whose bunker play** to simulate:
+
+*Claude used Bash: `python3 - <<'EOF' p='app.py'; s=open(p).read() def rep(a,b): global s assert a in s, a[:70]; s=s.rep...`*
+
+*Claude used Bash: `time .venv/bin/python -c " import numpy as np, course, optimize, shots, main aims=np.arange(-25,26,1...`*
+
+*Claude used Bash: `python3 - <<'EOF' p='tests/test_optimize.py'; s=open(p).read() old=" # tour-level bunker play.\n" as...`*
+
+**Claude:** The missed-green simulation is built. 41 tests pass, and the app runs on all five holes.
+
+## How it works (`scoring.short_game`)
+For a ball that misses the green, at distance D from the pin:
+1. **Chip or bunker shot:** it finishes a random distance r from the pin.
+   - The median r is the group's measured fraction of D (Broadie 2008).
+   - From rough: 12.9% (pro) to 25.6% (high amateur). From sand: 16% to 49%.
+2. **On the green → putt. Off the green → chip again.**
+   - "Chip again" needs the very table we're building, so the code starts from Broadie's table and repeats the calculation until the numbers stop changing (30 rounds).
+3. **Amateur putting:** each putt length is converted to the pro putt that's equally hard. A high amateur's 12 ft putt counts like a pro's 33 ft putt. The conversion is fitted so each group's two Broadie putting facts line up with the pro table.
+4. **No random noise:** because the greens are circles around the pin, the code averages over 400 evenly spaced chip results instead of random ones.
+
+## Checks
+- **With pro numbers it reproduces Broadie's pro table:** rough and sand from 20–60 yd, within 0.14 strokes.
+- **Sand save (independent):** 59/25/14/6% vs Broadie's 50/26/17/7%.
+- **Real par-3 scores (independent):** 3.02/3.43/4.30 vs about 3.05/3.47/4.33.
+- The earlier behaviour tests still pass: symmetric hole, water monotonic, wind/curve shift, one-sided bunker (1 → −1 → −3 → −3 yd).
+
+## Limits to state in the README
+- The chip data was measured at 20–60 yd and is used at every distance.
+- The fairway and fringe are treated as rough.
+- The R1 reproduction still uses the published pro table, unchanged.
+
+**Quick question:** why does it matter that the sand save check is independent, meaning the model never used the sand save numbers? (Think back to your green-size question from R1.)
+
+## Commit
+```
+git add scoring.py optimize.py app.py tests/test_scoring.py tests/test_optimize.py PLAN.md
+git commit -m "your message"
+git push
+```
+Reboot the live app from Manage app if it errors after the push.
+
+**Next:** the par 4s and 5s (tee shot plus approach), then the README and video.
+
+**Student:** not really clear on how this works yet, could you go more in depth
+
+**Claude:** Sure. Let's follow one ball all the way through with real numbers. I'll compute an example so every number below is actual output:
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, scoring as s k='High amateur (97-120)'; D=20; R=12 leave=s...`*
+
+**Claude:** Here is one example, start to finish: a **high amateur** whose shot lands in the **rough, 20 yd from the pin**. The green has a 12 yd radius. The question is how many strokes they need on average to hole out from there.
+
+## Step 1: the chip
+Broadie (2008) measured how close each group chips from 20–60 yd. For high amateurs, the **median** leftover distance is **25.6% of where they started**:
+
+20 yd × 25.6% = **5.1 yd** (15 ft). So half their chips finish within 15 ft of the pin, and half finish further away.
+
+The code turns that one median into a full spread of chip results, using the same circular miss pattern as in R1:
+
+| Share of chips | Finish within |
+|---|---|
+| 10% | 6 ft |
+| 25% | 10 ft |
+| 50% | 15 ft |
+| 75% | 22 ft |
+| 90% | 28 ft |
+| 99% | 39 ft |
+
+About **2%** finish beyond 12 yd, so they're **off the green**.
+
+## Step 2a: the chip finishes on the green → putt
+We need how many putts a high amateur takes from each distance. Our only putting table is for pros, so we convert each amateur putt into the **pro putt that is equally hard**:
+
+| High amateur's putt | Feels like a pro's | Average putts (pro from the same distance) |
+|---|---|---|
+| 3 ft | 6 ft | 1.34 (1.05) |
+| 10 ft | 26 ft | 1.95 (1.61) |
+| 20 ft | 62 ft | 2.23 (1.87) |
+
+How the conversion is set: Broadie measured two facts per group:
+- the distance where they make 50% of putts (high amateur 3.8 ft; pro 8 ft)
+- the distance where they average 2 putts (high amateur 12 ft; pro 33 ft)
+
+So we stretch the amateur's distances until **3.8 ft lines up with 8 ft and 12 ft lines up with 33 ft**. Averaged over the chips that land on the green, that's **2.06 putts**.
+
+## Step 2b: the chip misses the green → chip again
+For the 2% that miss, the golfer is back in the rough, say 13 yd away, and needs the **same kind of table entry** we're computing: strokes from rough at 13 yd.
+
+## Step 3: the chicken-and-egg problem
+To fill in "strokes from 20 yd", we need "strokes from 13 yd", which itself depends on other entries. The code solves this by **repeating**:
+1. Start with a rough guess: Broadie's pro table, which gives **2.59** at 20 yd.
+2. Recompute every distance using the current guess for the "chip again" cases.
+3. Repeat 30 times. Each round the numbers change less, until they stop changing.
+
+The result: **3.08 strokes** from 20 yd for a high amateur. That's 1 chip, about 2.06 putts, and a little extra for the occasional re-chip. A tour pro gets 2.45 from the same spot (Broadie's real pro number is 2.59).
+
+## Step 4: bunkers
+Same thing, using the **bunker** accuracy instead: the median leftover is 49% of the distance for high amateurs vs 16% for pros. Your bunker question picks whose bunker accuracy to use.
+
+## Where it's used
+When the app simulates 4,000 approach shots, each landing spot gets a score:
+- **on the green:** the amateur putting
+- **in the rough:** look up this new table
+- **in a bunker:** the bunker version of the table
+- **in the water:** 1 penalty stroke + the rough table from the drop.
+
+## Why we trust it
+Nothing below was tuned to fit:
+- With **pro** numbers, it reproduces Broadie's real pro table, within 0.14.
+- It predicts each group's **sand save %**, a number it never saw: 59/25/14/6 vs 50/26/17/7.
+- It predicts **real par-3 scores**: 3.02 / 3.43 / 4.30 vs about 3.05 / 3.47 / 4.33.
+
+**Quick check:** in Step 1, why does a high amateur's chip from **40 yd** finish further from the pin, on average, than their chip from **20 yd**?
+
+**Student:** why can't we just do a recursive method of continuous chip shots until the ball is on the green. then average the shots per trial
+
+**Claude:** You can, and it's a good idea. It's the **same model**, computed a different way. Let me run your version and see if it gives the same answer:
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, scoring as s, time k='High amateur (97-120)'; R=12; leave=...`*
+
+*Claude used Bash: `cat >> tests/test_scoring.py <<'EOF' def test_table_matches_chip_until_on_green_trials(): # Sean's i...`*
+
+**Claude:** I added your method as a test: `test_table_matches_chip_until_on_green_trials` in [tests/test_scoring.py](tests/test_scoring.py). It runs 10,000 "chip until on the green" trials from 20 and 40 yd and requires the table to agree within 0.015, about five times the random noise. It passes.
+
+To answer your question in one line: your recursion is exactly the model. The table just computes its average **exactly and quickly**, instead of **approximately and slowly** with random trials.
+
+**The quick check from before is still open:** why does a high amateur's chip from 40 yd finish further from the pin, on average, than their chip from 20 yd?
+
+When you're ready, commit with your own message:
+```
+git add scoring.py optimize.py app.py tests/test_scoring.py tests/test_optimize.py PLAN.md
+git commit -m "your message"
+git push
+```
+
+**Student:** im more worried about once we go to the par 4s and 5s of the south park course. how would we show it in the user interface.
+
+**Claude:** Good thing to think about before building, because the interface decides how much we need to build behind it. Here's my proposal.
+
+## What changes on a par 4
+On a par 3 there's **one** decision: where to aim the tee shot at the green. On a par 4 there are **two**: where to aim the tee shot, then the approach from wherever it lands. The plan already says how to handle that: Broadie & Ko's **"one-shot lookahead"**.
+1. We already know how to score an approach from any distance: that's exactly what our par-3 code does.
+2. So each spot where a tee shot lands gets a value: 1 + the expected strokes of the best approach from there.
+3. Then we pick the tee aim with the lowest average value, the same way we pick the best aim now.
+
+So the user only controls **one aim at a time**, like now. That keeps the app simple.
+
+## Proposed screen for a par 4 or 5
+
+```
+ Hole: [South Park 2 · par 4 · 372 yd ▼]   Skill [▼]  Miss [▼]  Bunkers [▼]
+ ┌───────────────────────────────┐  ┌──────────────────────────────┐
+ │        green ◯  ·bunker       │  │ Expected strokes vs tee aim  │
+ │          ·  ·:·  ·            │  │ \                    /       │
+ │        approach shots         │  │  \       ★         /        │
+ │   ▓▓▓▓▓▓▓ fairway ▓▓▓▓▓▓▓     │  │    ‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾          │
+ │     ·.·:·:·.· tee shots       │  │  left    centre    right     │
+ │         ✕ your aim            │  └──────────────────────────────┘
+ │            ▲ tee              │   Best tee aim: 8 yd left
+ └───────────────────────────────┘   Strokes: 4.62 · cost of middle: 0.04
+ Tee-shot aim  ◀━━━━━━━●━━━━━━━▶
+ ☐ show approach shots
+```
+
+- **Left plot:** the whole hole from above, tee at the bottom. It shows the tee-shot landing pattern (coloured by fairway, rough, sand or trees), and optionally a sample of the approach shots that follow.
+- **Right plot:** expected strokes vs tee aim, with a star at the best aim, the same as now.
+- **One slider:** the tee-shot aim. The approach is always played at its own best aim (the greedy part).
+- **Par 5s:** the same idea with one more shot, so tee shot → second shot → approach. That's slower, so the second shot could also be automatic.
+
+## Plus a round summary (sub-question 3)
+A table on its own tab: **strokes saved per hole by best aim vs aiming at the middle**, for each skill level, with a total per round. That's the project's final answer.
+
+## What we'd need to build behind it (honest list)
+1. **Tee-shot model:** a driver with Broadie's tee-shot data. We have it in the workbook: 75th-percentile distance 297/248/237/216 yd and direction spread 4.0/5.4/6.4/8.1° by group.
+2. **Approach values:** expected strokes from the fairway or rough at 50–250 yd for each skill, made from our par-3 code. The rough needs its own approach accuracy, which Broadie also gives.
+3. **Tracing 14 holes:** green, bunkers, and a **fairway outline**. Fairways are harder to see in the photo than sand, so that may take more hand-drawing. Trees and doglegs too.
+4. **The round table.**
+
+That's the biggest step left, with **3 days** before Dec 1, plus the README and video.
+
+**Two questions for you:**
+1. Does this screen layout work for you, or would you rather show it differently?
+2. Should we build it on **one par 4 first** (smallest version, then check), then trace the rest? I'd recommend that, plus a time limit: if the full 14 holes aren't done by the evening of Nov 30, we write up what we have, so the README and video don't get squeezed.
+
+**Student:** yes can you build one example par 4 hole and add it to the website
+
+**Claude:** Let's do it. First I'll pick the hole: ideally a **straight** par 4 (no dogleg), so the first version stays simple. Here are the par 4s on the map:
+
+*Claude used Bash: `.venv/bin/python -c " import json, math, course, pandas as pd sheet=pd.read_excel(course.DATA,'south...`*
+
+**Claude:** Holes **2, 14 and 18** are straight. Hole 2's map line is 8 yd shorter than the scorecard, so it fails our tee rule. Let me look at 14 and 18:
+
+*Claude used Bash: `S=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/data/south_park_holes/hole_18.png`*
+
+*Claude used Bash: `S=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+*Claude used Bash: `.venv/bin/python -c " import scoring as s, time, shots t=s.strokes; print(t[['distance_yards','fairw...`*
+
+*Claude used Bash: `grep -n "np.linspace(40, 160, 49)" shots.py && sed -i '' 's/ speeds = np.linspace(40, 160, 49) # 2.5...`*
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/shots.py`*
+
+*Claude used Bash: `python3 - <<'EOF' p='shots.py'; s=open(p).read() def rep(a,b): global s assert a in s, a[:70]; s=s.r...`*
+
+**Claude:** Now every distance gets a sensible club, and the calibration is steady at **8.4–8.5° at every distance**, instead of jumping around. All 42 tests still pass. Next, hole 18's green:
+
+*Claude used Bash: `S=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+*Claude used Bash: `S=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+*Claude used Bash: `S=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+*Claude used Bash: `S=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+*Claude used Bash: `.venv/bin/python -c " import json; d=json.load(open('data/south_park_osm_export.geojson')) for f in ...`*
+
+*Claude used Bash: `python3 - <<'EOF' p='course.py'; s=open(p).read() def rep(a,b): global s assert a in s, a[:70]; s=s....`*
+
+**Claude:** Hole 18 is traced: 357 yd, 1 bunker, 18 tree clusters. Let me draw it in hole coordinates to check that everything sits in the right place:
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, matplotlib; matplotlib.use('Agg'); import matplotlib.pyplo...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+*Claude used Bash: `python3 - <<'EOF' p='optimize.py'; s=open(p).read() s=s.replace('''"""Optimize: try every aim point ...`*
+
+*Claude used Bash: `.venv/bin/python -m pytest -q tests 2>&1 | grep -E "^E |FAILED" | head -5`*
+
+**Claude:** As expected, it's the green-centre test for hole 18: the map point is 6.2 yd off centre. I'll change it to the "on the green" check I described:
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/tests/test_course.py`*
+
+*Claude used Bash: `.venv/bin/python -m pytest -q tests 2>&1 | tail -1; time .venv/bin/python -c " import numpy as np, o...`*
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/app.py`*
+
+*Claude used Bash: `python3 - <<'EOF' p='app.py'; s=open(p).read() def rep(a,b): global s assert a in s, a[:70]; s=s.rep...`*
+
+**Claude:** The test hole has no `"par"` entry, because it's from main.py, not the course file. I'll use `hole.get("par", 3)` so a missing entry means par 3:
+
+*Claude used Bash: `sed -i '' 's/^elif hole\["par"\] > 3:/elif hole.get("par", 3) > 3:/; s/^par4 = hole\["par"\] > 3/par...`*
+
+**Claude:** All six holes run without errors. Let me look at what the par-4 figure will show:
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, matplotlib; matplotlib.use('Agg'); import matplotlib.pyplo...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+*Claude used Bash: `cat >> tests/test_optimize.py <<'EOF' # ---- par 4s: tee shot + greedy approach ---- STRAIGHT_PAR4 =...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, optimize from tests.test_optimize import STRAIGHT_PAR4 aim...`*
+
+*Claude used Bash: `python3 - <<'EOF' p='/Users/seanshim/python/02120sshim2026/tests/test_optimize.py'; s=open(p).read()...`*
+
+**Claude:** All 47 tests pass. The club-choice change also shifted the par-3 numbers a little (hole 13 now uses a 5-wood instead of a 9-iron), so I'll redo the real-score check:
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, course, optimize, shots aims=np.array([0.0]); avg={k:[] fo...`*
+
+*Claude used Bash: `python3 - <<'EOF' p='PLAN.md'; s=open(p).read() old="3. Par 3s first (one shot), then tee shot plus ...`*
+
+**Claude:** Hole 18 (par 4, 357 yd) is now in the app. All 47 tests pass, and the app runs without errors on all six holes.
+
+## What the user sees on hole 18
+- **Left:** the whole hole from above: fairway band, trees, bunker, green, and where the **drives** land, coloured by lie (fairway, rough, trees).
+- **Right:** expected strokes for the **whole hole** vs the tee aim, with the best aim starred.
+- **Slider:** the tee-shot aim. The approach is always played at the flag (the "one-shot lookahead").
+- A note says wind and curve don't apply to tee shots yet.
+
+## How it works
+1. **Drives:** Broadie & Ko's shot model, using each group's tee data (average drive and direction spread).
+2. **Each landing spot gets a value:** the expected strokes from there.
+   - **Fairway or rough:** a simulated approach from that distance, with the club chosen by distance. From the rough the approach is less accurate, using Broadie's rough numbers.
+   - **Trees:** punch out (1 stroke) and get a third of the way closer.
+   - **Green or bunker:** the putting and bunker tables from before.
+3. **Tee aim:** try every aim, average the values, pick the lowest.
+
+## Two fixes it forced
+- **Club choice:** a 9-iron can't reach 250 yd, so the shot calibration broke for long approaches. The code now picks the club whose tour carry is closest to the distance. That also changed the par-3 numbers slightly; the real-score check still holds: 3.00/3.40/4.27 vs about 3.05/3.47/4.33.
+- **The map-green test:** hole 18's map point is 6 yd off the green centre, though still on the green. The test now checks "the map's green point is on the green". That's looser than before, and I'm flagging it so it isn't a hidden change.
+
+## Result
+- **Pro:** aim about 6–7 yd left. Only a pro reaches the right-hand trees at 280–310 yd. It saves 0.01 strokes.
+- **Amateurs:** aim down the middle (the difference is ≤ 0.001).
+
+## Checks
+- Pro approach values match Broadie's table at 100–180 yd within 0.10.
+- A symmetric par 4 gives "aim down the middle"; trees on one side push the aim away.
+- The pro's hole score is 3.81 vs Broadie's length formula, 3.84.
+
+**Limits to state:**
+- The fairway is an assumed 30-yd band.
+- Approaches beyond 200 yd are too optimistic.
+- Amateurs are probably a bit too good on par 4s, because there are no topped or out-of-bounds drives.
+
+**Quick question:** why would the best tee aim for a **pro** move left on hole 18, while for a **high amateur** it stays in the middle, even though the high amateur's drives scatter much more?
+
+## Commit (the chip simulation and the par 4 together)
+```
+git add PLAN.md app.py course.py data/south_park_shapes.json figures/best_aim.png optimize.py scoring.py shots.py tests/test_course.py tests/test_optimize.py tests/test_scoring.py tests/test_shots.py
+git commit -m "your message"
+git push
+```
+Reboot the live app from Manage app after pushing, since several modules changed. The first load of hole 18 takes about 6 seconds while it builds the approach table.

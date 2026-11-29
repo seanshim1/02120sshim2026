@@ -2,7 +2,8 @@
 
 Each hole is turned into the same kind of dict scoring.py already uses, in yards with
 x = right of the tee-to-green line and y = down the line from the tee:
-    {"pin": (0, d), "green_radius": r, "water_x": w, "bunkers": [polygon, ...]}
+    {"pin": (0, d), "green_radius": r, "water_x": w, "bunkers": [polygon, ...], "par": p}
+Par 4s also get "trees" (polygons) and "fairway" (one polygon).
 
 How a hole is traced (see TRACING):
   - Green: a circle fitted by eye on the photo (its colour is too close to the fringe).
@@ -11,6 +12,11 @@ How a hole is traced (see TRACING):
     behind; hole 15's line starts at a back tee and bends, so we use its last segment).
   - Bunkers: pixels that are bright and beige (sand), inside a hand-drawn boundary that
     keeps out the cart paths (also pale). Each sand blob's outline becomes a polygon.
+  - Trees (par 4s): the darkest pixels after blurring (canopy and shade), within TREE_CORRIDOR
+    yards of the centreline.
+  - Fairway (par 4s): its edges don't show in the photo, so it is an ASSUMED band
+    FAIRWAY_WIDTH wide along the centreline, from FAIRWAY_START yards to the green.
+  - Oval greens are replaced by the circle with the same area (scoring needs a circle).
 Run `python course.py` to re-trace and rewrite data/south_park_shapes.json; the rest of the
 code only reads that file. Green depths are checked against the 18Birdies front/back
 markers, but nothing is traced from those screenshots (Google's imagery terms). Their
@@ -25,7 +31,7 @@ import numpy as np
 import contourpy
 import pandas as pd
 from matplotlib.path import Path
-from PIL import Image
+from PIL import Image, ImageFilter
 
 PHOTO = "data/external/naip_imagery/south_park_naip_0p6m.jpg"
 SHAPES = "data/south_park_shapes.json"
@@ -34,6 +40,10 @@ PHOTO_X0, PHOTO_Y0 = 584196.171, 4465136.498         # UTM of the top-left pixel
 YD = 0.9144                                          # yard -> metres
 DATA = "data/golf_project_data.xlsx"
 MIN_BUNKER_M2 = 4.0                                  # smaller sand blobs are noise
+TREE_DARKNESS, TREE_BLUR = 108, 3                    # brightness (0-255) below which a blurred pixel is tree
+MIN_TREE_M2 = 20.0                                   # smaller dark blobs are noise
+TREE_CORRIDOR = 60                                   # yards either side of the centreline
+FAIRWAY_START, FAIRWAY_WIDTH = 100, 30               # yards; an assumption (not visible in the photo)
 
 # Hand-made inputs. green_centre, green_radius and boundary are in photo pixels (column,
 # row); boundary is None when the hole has no bunkers. line_start (lon, lat) is the OSM
@@ -50,10 +60,15 @@ TRACING = {
          "green_centre": (250.0, 578.0), "green_radius": 19.5, "boundary": None},
     15: {"line_start": (-80.0045442, 40.3297536),        # the bend: the white tee
          "green_centre": (405.7, 371.2), "green_radius": 20.0, "boundary": None},
+    # Par 4. Oval green ~32 x 27 yd (48 x 41 px); radius = the equal-area circle (22 px).
+    18: {"line_start": (-80.0031207, 40.3250956),
+         "green_centre": (1353.0, 1494.0), "green_radius": 22.0,
+         "boundary": [(1338, 1506), (1372, 1506), (1372, 1526), (1338, 1526)], "par": 4},
 }
 # OSM green end of each centreline (lon, lat): a check on the traced green centre.
 OSM_GREEN = {6: (-79.9993891, 40.3228721), 8: (-80.0043452, 40.3221488),
-             13: (-80.0070861, 40.3293752), 15: (-80.0059841, 40.330487)}
+             13: (-80.0070861, 40.3293752), 15: (-80.0059841, 40.330487),
+             18: (-79.9993059, 40.3243004)}
 
 
 def scorecard_yards(number):
@@ -130,6 +145,20 @@ def trace_bunkers(spec):
     return [line + [c0, r0] for line in contourpy.contour_generator(z=sand.astype(float)).lines(0.5)]
 
 
+def trace_trees(tee, green):
+    """Tree outlines (photo pixels): dark blobs within TREE_CORRIDOR yards of the line."""
+    corner = pixel_to_utm([[0, 0]])[0]
+    ends = np.array([tee, green])
+    pad = (TREE_CORRIDOR + 40) * YD / PIXEL_M
+    cols = (ends[:, 0] - corner[0]) / PIXEL_M
+    rows = (corner[1] - ends[:, 1]) / PIXEL_M
+    c0, r0 = int(cols.min() - pad), int(rows.min() - pad)
+    c1, r1 = int(cols.max() + pad), int(rows.max() + pad)
+    photo = Image.open(PHOTO).crop((c0, r0, c1, r1)).convert("L").filter(ImageFilter.GaussianBlur(TREE_BLUR))
+    dark = np.asarray(photo).astype(float) < TREE_DARKNESS
+    return [line + [c0, r0] for line in contourpy.contour_generator(z=dark.astype(float)).lines(0.5)]
+
+
 def trace(number):
     """Trace one hole from the photo; returns its hole dict (lists, ready for JSON)."""
     spec = TRACING[number]
@@ -140,19 +169,35 @@ def trace(number):
         poly = to_hole(pixel_to_utm(line), tee, green)
         if polygon_area(poly) * YD**2 >= MIN_BUNKER_M2:
             bunkers.append(np.round(poly, 2).tolist())
-    return {"pin": [0.0, round(float(np.linalg.norm(green - tee)) / YD, 2)],
-            "green_radius": round(spec["green_radius"] * PIXEL_M / YD, 2),
+    pin_y = float(np.linalg.norm(green - tee)) / YD
+    radius = spec["green_radius"] * PIXEL_M / YD
+    hole = {"pin": [0.0, round(pin_y, 2)], "green_radius": round(radius, 2),
             "water_x": None,                               # no water on the traced holes yet
-            "bunkers": bunkers}
+            "bunkers": bunkers, "par": spec.get("par", 3)}
+    if hole["par"] > 3:
+        trees = []
+        for line in trace_trees(tee, green):
+            poly = to_hole(pixel_to_utm(line), tee, green)
+            near = (np.abs(poly[:, 0]) < TREE_CORRIDOR) & (poly[:, 1] > 0) & (poly[:, 1] < pin_y + 40)
+            if near.any() and polygon_area(poly) * YD**2 >= MIN_TREE_M2:
+                trees.append(np.round(poly, 1).tolist())
+        half, front = FAIRWAY_WIDTH / 2, pin_y - radius
+        hole["trees"] = trees
+        hole["fairway"] = [[-half, FAIRWAY_START], [half, FAIRWAY_START], [half, front], [-half, front]]
+    return hole
 
 
 def load(number):
     """Hole dict for scoring.py, read from data/south_park_shapes.json."""
     with open(SHAPES) as f:
         h = json.load(f)[str(number)]
-    return {"pin": np.array(h["pin"]), "green_radius": h["green_radius"],
+    hole = {"pin": np.array(h["pin"]), "green_radius": h["green_radius"],
             "water_x": np.inf if h["water_x"] is None else h["water_x"],
-            "bunkers": [np.array(b) for b in h["bunkers"]]}
+            "bunkers": [np.array(b) for b in h["bunkers"]], "par": h.get("par", 3)}
+    if "trees" in h:
+        hole["trees"] = [np.array(t) for t in h["trees"]]
+        hole["fairway"] = np.array(h["fairway"])
+    return hole
 
 
 if __name__ == "__main__":
@@ -162,6 +207,7 @@ if __name__ == "__main__":
     for n, h in shapes.items():
         d, r = h["pin"][1], h["green_radius"]
         off = math.dist(utm17(*OSM_GREEN[int(n)]), pixel_to_utm([TRACING[int(n)]["green_centre"]])[0]) / YD
-        print(f"Hole {n}: {d:.0f} yd to the middle, green depth {2 * r:.1f} yd, {len(h['bunkers'])} bunkers, "
-              f"green centre {off:.1f} yd from the OSM green point")
+        print(f"Hole {n} (par {h['par']}): {d:.0f} yd to the middle, green depth {2 * r:.1f} yd, "
+              f"{len(h['bunkers'])} bunkers, {len(h.get('trees', []))} trees, "
+              f"OSM green point {off:.1f} yd from the green centre")
     print(f"Saved {SHAPES}")
