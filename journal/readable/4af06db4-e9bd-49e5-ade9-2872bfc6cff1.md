@@ -4921,3 +4921,872 @@ The live app will update with the new panel after the push.
 - the patent's Table 5 flight check
 
 **Dec 1 (in 3 days):** the README write-up and the ≤5-minute video. The app now shows all three sub-questions' ideas on the test hole, so this is a good point to switch to those whenever you want.
+
+**Student:** explain the three things on our list to me first, once i confirm we can move on
+
+**Claude:** Here are the three remaining Phase 2 items. For each: what it is, why it matters, and how we'd check it.
+
+## 1. Vectorize the shots (speed)
+**What:** run the physics for all ball speeds **at once** with numpy arrays, instead of one Python loop per flight.
+
+**Why:**
+- Each new condition in the app (wind, curve, air) has to simulate about 49 full flights to rebuild the carry and drift table.
+- Each flight is a Python loop of about 3,000 time steps, which is slow in Python.
+- Right now that takes **about half a second per new slider setting**. That's fine on its own, but it adds up once the app tries every club or real holes.
+
+**How:** step every flight forward together. Each variable (`x`, `vx`, …) becomes an array with one entry per flight, and a flight stops being updated once it hits the ground. The physics equations stay the same; only how they're computed changes.
+
+**Check:** the vectorized version must give **exactly the same carries and drifts** as today's version (just like the refactor checks we've done before), and it should be much faster (we'd time it).
+
+**Value for the project:** mostly speed. It doesn't change any results.
+
+## 2. High-spin lift and drag coefficients
+**What:** fix the known physics gap in the drag and lift data.
+
+**Why:**
+- Our lift and drag numbers come from a patent table that covers spin ratios **0.085–0.284**, roughly a driver's range.
+- Short irons spin more: a 9-iron starts around 0.35 and a wedge around 0.45.
+- Above the table, `np.interp` silently **clamps**: it reuses the last value.
+- That's the likely reason the 9-iron and PW carry **7 yd too far** compared with Trackman (flight_check: 9-iron +6.6, PW +7.2).
+
+**How:** compare three options:
+1. the current clamped table;
+2. extending the table's trend beyond 0.284;
+3. the second published dataset we already downloaded (USGA patent 6,186,002).
+
+That second dataset also stops around 0.22, so no option gives us *measured* values above 0.3. This is about choosing the most defensible extrapolation.
+
+**Check:** the short-iron carries should move closer to Trackman's (the 9-iron's +6.6 yd should shrink) without breaking the driver's match (275.3 vs 275).
+
+**Value for the project:**
+- The 9-iron is the club in every simulation, so this fixes a known bias in our main club.
+- But the effect on the *best aim* is small. We choose the ball speed that carries to the pin, so most of the carry bias cancels.
+- The bias would matter more with wind, which we now have.
+
+## 3. Patent Table 5 flight check
+**What:** a second, independent check of the flight model (R3 in PLAN.md).
+
+**Why:**
+- So far the physics has been checked against the no-air formula and Trackman **carry distances**.
+- The patent's Table 5 lists full test flights: **distance, time in the air, and landing angle** for given launch conditions.
+- Time in the air and landing angle test *how* the ball flies, not just where it lands. A model could get the carry right with the wrong shape of flight.
+
+**How:**
+- The values are already in our data workbook (`aero_flight_check` sheet).
+- Run `flight.trajectory()` with the patent's launch conditions.
+- Compare all three numbers.
+
+**Check:** the flight time and landing angle should match within a tolerance we choose by the usual rule (honest error < tolerance < smallest mistake worth catching).
+
+**Value for the project:**
+- It's a strong, citable check of the physics, the kind CLAUDE.md asks for.
+- It's quick, since the data is already in hand.
+
+## My suggested order
+1. **Table 5 check first:** quick, and it's the most valuable *check*.
+2. **High-spin coefficients:** the most valuable *physics fix*, and Table 5 helps confirm it.
+3. **Vectorize last:** speed only, no change in results.
+
+Which should we start with?
+
+**Student:** go with the order you have
+
+**Student:** This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.
+
+<system-reminder>
+<tools-used-before-summary>Agent, AskUserQuestion, Bash, Edit, Read, Skill, SubagentHandback, ToolSearch, WebFetch, WebSearch, Write</tools-used-before-summary>
+</system-reminder>
+Summary:
+1. Primary Request and Intent:
+   - **Who and what:** Sean Shim (they/them; never he/him) is in CMU 02-120, Fall 2026. The repo is /Users/seanshim/python/02120sshim2026 (public on GitHub: seanshim1/02120sshim2026). The project asks where a golfer should aim to minimize expected strokes. The live app is at https://golf-aim.streamlit.app/ (Streamlit Community Cloud, public).
+   - **Working rules (CLAUDE.md):**
+     - Teach, quiz, and explain code after writing it.
+     - Debug together.
+     - Build the smallest version first, and check every model change.
+     - Sean writes their own commit messages. Never commit on Sean's behalf; give the commands for Sean to run in the VS Code terminal.
+     - Remind Sean to commit and push.
+     - Sean prefers simple, structured explanations. They said "i don't understand what any of your questions mean", so keep quizzes simple.
+   - **SECURITY/CONSTRAINTS (verbatim):**
+     - "Never edit anything in .claude/hooks/. The course requires save_journal.py to stay unchanged." The only exception is a byte-for-byte official replacement when Sean asks. `.git/hooks/pre-commit` is course-owned; leave it as installed.
+     - Earlier: "Don't move or delete the originals, and don't touch anything in .claude/" (~/python/golf-project).
+     - Sean: "im not going to make it public, can you just sign in my github". I declined; never handle Sean's credentials. Sean later made the repo public themselves.
+     - Sean: "as for the project, don't shange anything from our original plan". Follow PLAN.md phases in order, with no scope cuts.
+   - **Deadlines:** Dec 1, 11:59 pm ET (final app, code, README, video ≤5 min); exam Dec 3. Today is about Nov 28.
+   - **Most recent request:** "explain the three things on our list to me first, once i confirm we can move on". I explained them and am waiting for Sean to choose.
+
+2. Key Technical Concepts:
+   - Broadie & Ko (2009) eqs. 11–12 (direction angle α ~ N(0, σα); l = d(1 + σd·X)); the dist/dir ratio; median FRL; bisection fitting.
+   - R1 reproduction: a circular-normal fit solved by hand: σ = m·D/√(2 ln 2) and R = σ·√(−2 ln(1−g)).
+   - A test only checks the science if its expected answer comes from data the model wasn't tuned to.
+   - Common random numbers reduce noise between neighbouring aims by 4–8× at 1 yd apart, but only ~1.2–1.6× at 10 yd.
+   - Calibration of the physics model: direction and speed spreads set from the median miss and a shape ratio.
+   - np.interp silently clamps outside the table range (spin-ratio table; carry table, which was widened to 40–160 mph).
+   - 3-D flight:
+     - relative velocity (v − wind)
+     - lift direction = spin axis × relative velocity (cross product)
+     - spin-axis tilt gives fade/draw
+     - a headwind hurts more than a tailwind helps, because drag goes with airspeed squared
+     - the ball balloons into a headwind
+   - Air density from the ideal gas law for dry air plus water vapour, with Tetens saturation pressure; humid air is thinner.
+   - Streamlit: st.cache_data, AppTest headless testing.
+   - Mutation testing: plant a bug and confirm a test fails.
+   - functools.lru_cache.
+   - `git mv`.
+
+3. Files and Code Sections:
+   - **shots.py**
+     - Docstring: size comes from Broadie Table 2 median miss; shape is a user choice, with default round 1.0.
+     - Constants:
+       ```python
+       SHOTS = 4000; CALIBRATION_SHOTS = 20_000
+       SKILLS = {"Tour pro": 0.054, "Low amateur (70-83)": 0.087, "Mid amateur (84-97)": 0.120, "High amateur (97-120)": 0.173}
+       DEFAULT_RATIO = 1.0
+       SHAPES = {"Don't know": None, "Mostly left/right": 0.7, "About even": 1.0, "Mostly short/long": 2.0, "Very short/long": 3.0}
+       SHORT_GAME_RATIO = {"Tour pro": 1.5, "Low amateur (70-83)": 3.2, "Mid amateur (84-97)": 3.3, "High amateur (97-120)": 3.1}  # 20-60 yd, for Phase 3
+       ```
+     - `conditions()` and `nine_iron()`:
+       ```python
+       @functools.lru_cache
+       def conditions(pin_y, tilt_deg=0.0, wind_mph=(0.0, 0.0), rho=flight.RHO):
+           nine = flight.clubs.loc["9 Iron"]; speeds = np.linspace(40, 160, 49)
+           landings = np.array([flight.landing(s, nine.launch_angle_deg, nine.spin_rate_rpm, tilt_deg, wind_mph, rho) for s in speeds])
+           drifts, carries = landings[:, 0], landings[:, 1]
+           ... return carry_of_speed, drift_of_speed, flight.speed_for_carry(pin_y, speeds, carries)
+       def nine_iron(pin_y): carry_of_speed, _, base_speed = conditions(pin_y); return carry_of_speed, base_speed
+       ```
+     - `circular_points(pin, sigma, rng, n)`.
+     - `bk_points(distance, sigma_dir_deg, sigma_dist, rng, n)` (B&K, with X a plain normal).
+     - `landing_points(aim_x, pin_y, dir_sd, speed_sd, rng, carry_of_speed, base_speed, n=SHOTS, drift_of_speed=None)`. It rotates (side, dist) by the start angle:
+       - x = dist·sin + side·cos
+       - y = dist·cos − side·sin
+     - `@functools.lru_cache calibrate(skill, pin_y, ratio=None)`:
+       - slope = carry change per mph at the base speed
+       - speed_sd = ratio·width/(slope·base_speed)
+       - bisection over dir_sd (30 iterations, seed 1) to match SKILLS[skill]
+   - **optimize.py** (imports numpy, flight, scoring, shots):
+     ```python
+     def sweep(aims, skill, hole, ratio=None, seed=1, tilt_deg=0.0, wind_mph=(0.0, 0.0), rho=flight.RHO):
+         pin_y = hole["pin"][1]
+         dir_sd, speed_sd = shots.calibrate(skill, pin_y, ratio)
+         carry_of_speed, drift_of_speed, base_speed = shots.conditions(pin_y, tilt_deg, tuple(wind_mph), rho)
+         clouds = [shots.landing_points(a, pin_y, dir_sd, speed_sd, np.random.default_rng(seed), carry_of_speed, base_speed, drift_of_speed=drift_of_speed) for a in aims]
+         means = np.array([scoring.strokes_to_finish(p, hole).mean() for p in clouds]); return clouds, means
+     def best_aim(aims, means): i = means.argmin(); return aims[i], means[i]
+     ```
+   - **flight.py**
+     - Constants: DATA, MASS, DIAM, RHO=1.225, G, AREA, MPH, YD, `R_DRY, R_VAPOUR = 287.058, 461.495`, `KELVIN, HPA = 273.15, 100.0`; the aero table (SR, CL, CD); `clubs`.
+     - `air_density(temp_c, pressure_hpa, humidity_pct)`:
+       - saturation = 610.78·np.exp(17.27T/(T+237.3))
+       - returns (p − pv)/(R_DRY·t) + pv/(R_VAPOUR·t)
+     - `trajectory(speed_mph, launch_deg, rpm, tilt_deg=0.0, wind_mph=(0.0,0.0), rho=RHO, air=True, dt=0.002)` is 3-D, with x right, y forward, z up:
+       - spin axis (cos tilt, 0, −sin tilt)
+       - lift direction (−kz·uy, kz·ux − kx·uz, kx·uy), normalized
+       - drag against the relative velocity
+       - q = 0.5·rho·AREA·s²/MASS
+       - spin decays 4%/s
+       - returns np.array(path).T / YD
+     - `landing()` returns the last point (xs[-1], ys[-1]).
+     - `carry_yards(speed_mph, launch_deg, rpm, rho=RHO, air=True, dt=0.002)` returns landing()[1].
+     - `carry_curve(launch_deg, rpm, speeds, rho=RHO)` and `speed_for_carry`.
+   - **reproduce.py** (R1 and step 3):
+     - Constants: GREENS_HIT=0.85, MEDIAN_LEFT=0.054, N=200_000, DIST_DIR_RATIO=1.5.
+     - Functions: fit_circular, approach_stats, simulate(distance, radius=None), bk_median_left, fit_bk(ratio, median_left) (bisection, 40 iterations), simulate_bk(distance, ratio), broadie_table(distance) (fairway column, interpolated).
+     - Its main block prints the R1 table, the radius sensitivity, and B&K at ratios 1/1.5/3.
+   - **app.py**
+     - AIMS = np.arange(-30, 31, 1.0).
+     - AIRS = {"Standard (sea level, 15 °C)": flight.RHO, "South Park, typical day (6.5% thinner)": 1.146}.
+     - Cached `sweep(name, ratio, cross, head, tilt, rho)`.
+     - Widgets:
+       - "Skill level" and "Your usual miss" selectboxes
+       - a "Conditions" expander with Crosswind, "Into / with the wind" and "Shot curve: draw (-) / fade (+)" sliders (−15 to 15) and an Air radio
+       - the aim slider
+     - Shows 3 metrics and 2 plots; the caption lists the assumptions.
+   - **main.py**
+     - Holds the HOLE (PIN (0,150), GREEN_RADIUS 14, WATER_X 18) and AIMS = np.arange(-20, 11, 1.0).
+     - Loops over shots.SKILLS calling optimize.sweep and saves figures/best_aim.png.
+     - Current output: Pro 0 yd, 1.929, 0.000; Low 2 yd left, 0.010; Mid 5 yd left, 0.035; High 14 yd left, 2.655, 0.080.
+   - **plots.py**: aim_sweep (to figures/aim_sweep.gif); bk_shot_model (to figures/bk_shot_model.png, using shots.bk_points); flight_paths (to figures/flight_paths.png: side and top views, wind and tilt); lie_colours.
+   - **scoring.py**: unchanged (lies, strokes_to_finish).
+   - **Tests (28 pass):**
+     - test_flight.py: no-air, driver, round trip, straight on line, wind does nothing without air, crosswind, head vs tail, tilt, standard atmosphere 1.225, air thins, rho=0 equals no air, thinner air carries further.
+     - test_scoring.py: 1.614, 2.59, 3.54.
+     - test_optimize.py: no water within 2 yd; water ≤0 and monotonic; CRN neighbouring aims 3× (20 seeds); sideways misses aim further; curve/crosswind shift aim by the drift (±2 yd).
+     - test_shots.py: every shape keeps accuracy (2%); shape as asked (5%).
+     - test_reproduce.py: hand fit at 125 (5.733, 11.167); accuracy code check; R1 < 0.02; bk no error; bk ratio 1 equals circle; R1 with bk.
+     - Every test file has a docstring.
+   - **README.md**: title, app link, pipeline map, file and folder tables, run commands.
+   - **CLAUDE.md**: layout section updated (code at root, figures/, tests/).
+   - **PLAN.md**: Phase 1 steps 1–5 marked done with results; open item for the amateur greens-hit gap (5–10 points low); optional Figure 5 measurement; Phase 3 chip-simulation note; Phase 2 entries for tilt+wind, air density and the wiring.
+   - **figures/**: best_aim.png, aim_sweep.gif, bk_shot_model.png, flight_paths.png.
+
+4. Errors and fixes:
+   - **Sean's rough test:**
+     - `assert abs(x)` always passed.
+     - The point (0, 150+20/3) was a feet/yards mix-up.
+     - I fixed both and taught that a test which can't fail is worthless.
+   - **The app was private behind a login.** Sean made the repo and app public.
+   - **Wild shots were clamped at 80 mph.** I widened the speed table to 40–160.
+   - **A test assumed every skill aims strictly left.** With calibration the pro aims at 0, so I changed it to ≤0 (the science requirement).
+   - **Quote error in the app caption** (SyntaxError). Fixed.
+   - **math.exp failed on a pandas Series.** Switched to np.exp.
+   - **Drift wasn't passed to landing_points.** Caught and fixed; a test now covers it.
+   - **The weather CSV has a 3-line header**, so it needs skiprows=3.
+   - **Sean's commit messages kept the literal `< >` brackets** from my template. Harmless; I told Sean to drop them next time.
+   - **My mistake: I suggested 1.5 as the default ratio for everyone.** It's the pro's 20–60 yd value; I corrected this.
+
+5. Problem Solving:
+   - R1 passes: 2.791/2.867/2.928 vs 2.800/2.865/2.945.
+   - The R1 green radius (11.2 yd) is about 0.6× the size of a real PGA green. Likely causes: heavy-tailed misses or pins off-centre.
+   - The fitted approach direction spread is about half the tee value.
+   - Greens hit can't identify the miss shape.
+   - South Park air density is 1.112/1.146/1.206 (5th/50th/95th percentile); a 9-iron carries 153.5 vs 150 at the standard.
+   - Sub-question 2 check passes.
+
+6. All user messages (since the previous summary):
+   - "where do i find the scoring modules"
+   - "is everything in our folder saved"
+   - "Give me an update in where we are in our plan and what we need to do next"
+   - "finish the rest of the code on test scoring and give me an explanation of all three tests"
+   - "update me all the changes we have implemented since last build journal checkup"
+   - "when was checkpoint 2?"
+   - (pasted git add/commit/push commands for scoring)
+   - "did we have a live web before the push on the 20th"
+   - (course notice text about checkpoint 3) "...This was for checkpoint 3. Lets make our first app version right now"
+   - "ok i have commited and pushed."
+   - "https://golf-aim.streamlit.app/"
+   - "try again now"
+   - "im not going to make it public, can you just sign in my github"
+   - "The TAs have access to my repository"
+   - "try again now"
+   - "my repo is public and the settings of the app says open to public"
+   - "the link is in readme, but lets continue building before push"
+   - "okay i don't understand what any of your questions mean. Let's try something else. Give me a structured explanation of how our code works. Try making it no longer than 500 words"
+   - "1) how does shots.py incorporate skills to set the dispersion?"
+   - "ok that was helpful, do you think we can move on to the next agenda on plan.md or is there more i should know about"
+   - "give me a simple summary of what changed for my commit"
+   - "ok, as for the project, don't shange anything from our original plan. Let me know what we need to build next"
+   - "answer: because we just simulated out first shot, our total strokes would be avg strokes left + the one we just hit. if this is correct, build R1 fully, and update me on how it works when compelte"
+   - "if we choose the green size by whatever circle includes 85 % of the shots, wouldn't the test always succeed?"
+   - "can you test one quick thing for me, but don't add it to our project folder. From the yardages, try simulating 1000 shots with the tour average deviation that we have, and see what the green size has to be for 85% and compare that with pga average green size (6000 sq ft from a google search)"
+   - "no let's move on to the next section of the project"
+   - "actually let me push and commit before"
+   - "done, continue building"
+   - "what is the b&k equation. also, give me a max five sentence summary of what this test does and its results. I want to make sure I have the right idea"
+   - "im still struggling to understand the equation, can you provide me a more thorough explanation or a graph/diagram that might help me visualize it"
+   - "actually, can you save this diagram with a better title somewhere in our fodler that makes sense. and we have figured out that the degree dispersion for pros is twice as small as the one we took from the tee. How do we incorporate this difference into our project"
+   - "so with this can we run our best aim simulations including approach shots to the pin using our approach shot dispersion data? and does this change our results"
+   - "do you think it is better to keep the simpler version we have? they still hit all the acuuracy ranges we need"
+   - "what if we had another user input. Everyone knows if they usually miss vertically or horizontally. what if we have the user input their usual dispiersion shape as an option (if they leave it blank or unknown, we go by our default"
+   - "does this solve our problems a little?"
+   - "where is the default ratio 1.5 from"
+   - "i like this idea. However, for part 1, what if we kept it at default and only incorporated the table 2 vlaues when we are 20-60 yeard from the pin. Let me know what you think taking into consideration the accuracy of the resulting simulation program"
+   - "yes, let's try. and for 20-60, we will use those in our later stages when we are simulating entire golf courses where approach shots will come into play right?"
+   - "quick question: for our model right now, for the shots that miss the green, why are we using tour pro avg strokes to finish when we can simlaute chip shots already?"
+   - "before we do that, is there a way we can organize our files so that it is easier to visualize or find certain files"
+   - "do option A please. Do all files incldue a doc string in the begining explaining what it does?"
+   - "how should i fit these changes into a short message effectively"
+   - "alright i pushed, what was next"
+   - "while i reveiw, can you double check if all our push and commits have gone through properly with all our changes"
+   - "check, then lets continue moving"
+   - "so the smooth curve test checks if we have to use the same random seed to generate good comparisons?"
+   - "ok i pushed, let's start phase 2"
+   - "is there a good way to visualize what we just built?"
+   - "lets do air density"
+   - "yes" (to wiring wind/curve into the app)
+   - "explain the three things on our list to me first, once i confirm we can move on"
+
+7. Pending Tasks:
+   - Sean is to commit the wiring work, from the VS Code terminal with their own message: `git add shots.py optimize.py app.py tests/test_optimize.py PLAN.md`. The live app updates on push.
+   - Sean should choose which remaining Phase 2 item to do. I suggested this order:
+     1. the patent Table 5 flight check (R3, `aero_flight_check` sheet)
+     2. high-spin coefficients (compare the clamped table, an extrapolation, and USGA patent 6,186,002; check short-iron carries vs Trackman)
+     3. vectorize the shots (check identical output and timing)
+   - Before Dec 1: README write-up (assumptions, results) and the ≤5-minute video.
+   - Open items:
+     - the amateur greens-hit gap
+     - optional measurement of the Broadie Figure 5 ellipses
+     - Phase 3 chip simulation with SHORT_GAME_RATIO
+     - the local streamlit server from Nov 22 may still be running on :8501
+
+8. Current Work:
+   I had just finished wiring wind, curve and air into shots, optimize and the app (28 tests pass; still-air output identical; sub-question 2 check passes), and updated PLAN.md. Sean asked: "explain the three things on our list to me first, once i confirm we can move on". I explained vectorization, the high-spin coefficients and the Table 5 flight check (what, why, how, check, value), recommended the order Table 5 → high-spin → vectorize, and asked "Which should we start with?" I am waiting for Sean's confirmation.
+
+9. Optional Next Step:
+   Wait for Sean to confirm which item to start ("once i confirm we can move on"). If Sean picks the recommended first item, start the patent Table 5 check:
+   - read the `aero_flight_check` sheet
+   - run `flight.trajectory()` with the patent's launch conditions
+   - compare distance, flight time and landing angle against the table, with a tolerance justified by the usual rule
+   - add it as a test
+   Also remind Sean to commit and push the wiring work if they haven't.
+
+If you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: /Users/seanshim/.claude/projects/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1.jsonl
+Continue the conversation from where it left off without asking the user any further questions. Resume directly — do not acknowledge the summary, do not recap what was happening, do not preface with "I'll continue" or similar. Pick up the last task as if the break never happened.
+
+The messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them.
+
+**Claude:** Starting with the Table 5 check. First, let's see what the patent's table actually contains.
+
+*Claude used Bash: `.venv/bin/python -c " import pandas as pd x = pd.ExcelFile('data/golf_project_data.xlsx') print(x.sh...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, pandas as pd, flight t = pd.read_excel(flight.DATA, 'aero_...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, flight def run(v,r): x,y,z = flight.trajectory(v,8,r); ret...`*
+
+*Claude used Bash: `cat >> tests/test_flight.py <<'EOF' # ---- R3: the patent's own test flights (US 6,729,976 Table 5) ...`*
+
+**Claude:** Now a mutation check: put in the no-spin-decay bug and confirm the new test fails (in a scratch copy, so the real file stays untouched).
+
+*Claude used Bash: `S=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1...`*
+
+**Claude:** The bug was caught; only the new test failed. Now I'll mark it done in PLAN.md.
+
+*Claude used Bash: `sed -n 79p PLAN.md && sed -n 137p PLAN.md`*
+
+*Claude used Bash: `python3 - <<'EOF' p='PLAN.md'; s=open(p).read() s=s.replace("4. Second flight check: the patent's Ta...`*
+
+**Claude:** R3 is done, and all 29 tests pass. (Your wiring work from last time is already committed, since those files no longer show as changed.)
+
+## What we did
+1. The patent's Table 5 lists real test flights of a golf ball at 145 and 168 mph, with **distance, time in the air, and landing angle**.
+2. We flew our model ball at the same launch conditions. All three numbers matched:
+   - carry within **2 yd**
+   - flight time within **0.05 s**
+   - landing angle within about **1°**
+3. We compared against the **average** of the patent's two ball orientations (PP and PH), because our lift and drag numbers are that average.
+4. **How we picked the tolerances:**
+   - We planted two bugs and measured how much each moved the numbers.
+   - **"Drag 10% too high"** changed the carry by about 15 yd.
+   - **"Spin never slows down"** changed the carry by only about 2 yd, but changed the flight time by about 0.15 s.
+   - So the tolerances are 3 yd, 0.1 s and 2°. That's bigger than our honest error and smaller than those bugs.
+   - Then we put the spin bug in a scratch copy and confirmed the test fails.
+5. **One honest limit:** the lift and drag numbers come from the same patent. So this checks *how our code uses them* (the time stepping, the lift direction, the spin decay), not whether the numbers themselves are right.
+
+The test is `test_patent_table5_flights` in [tests/test_flight.py](tests/test_flight.py), and PLAN.md is updated.
+
+## Quick question (one sentence is fine)
+The "spin never slows down" bug moved the carry by only 2 yd. **Why is it useful that this test also checks flight time, not just carry distance?**
+
+Once you answer, we'll move on to the high-spin coefficients. Before that, commit this step yourself in the VS Code terminal with your own message:
+```
+git add tests/test_flight.py PLAN.md
+git commit -m "your message"
+git push
+```
+
+**Student:** flight time affects how much other factors like wind changes the final ball position
+
+**Claude:** That's a good point, and it's true: the longer the ball is in the air, the longer the wind has to push it. So a wrong flight time would give wrong wind drift even if the carry looked fine.
+
+The main reason has one more piece: **a test that only checks carry would have passed with the bug in place.** The spin bug moved the carry by only 2 yd, which is inside the 3 yd tolerance at 168 mph. The flight time caught it. Different outputs catch different mistakes, so checking several of them makes the test harder to fool. Your wind point is why that particular mistake matters for our project.
+
+On to the **high-spin coefficients**. First, let's look at what data we have and how big the 9-iron problem really is.
+
+*Claude used Bash: `ls data/external/ && ls data/external/*patent* 2>/dev/null; cat data/external/*patent*/SOURCE.md 2>/...`*
+
+*Claude used Bash: `.venv/bin/python -c " import flight, numpy as np SR0, CL0, CD0 = flight.SR.copy(), flight.CL.copy(),...`*
+
+*Claude used Bash: `.venv/bin/python -c " import flight, shots, optimize, main, numpy as np SR0, CL0, CD0 = flight.SR.co...`*
+
+**Claude:** Here's the answer:
+
+| | A: clamp (now) | B: straight line |
+|---|---|---|
+| Best aims, still air (pro → high am) | 0, −2, −5, −14 | **0, −2, −5, −14** (identical) |
+| Average strokes | 1.929 … 2.655 | 1.930 … 2.655 (≤ 0.002 apart) |
+| 10 mph crosswind drift | 10.2 yd | 13.4 yd |
+| 10 mph headwind / tailwind | −12.6 / +8.5 yd | −17.4 / +13.4 yd |
+
+## What this means
+- **In still air, the choice doesn't matter at all.** The best aims are identical. That's the cancelling effect: whichever option we use, we pick the swing speed that carries 150 yd.
+- **In wind, it matters by about 30%.** A high-spin ball with more drag (B) slows down more and gets pushed around more.
+- **No dataset can settle it.** The only other one we have is the USGA ball, which turned out to be a different ball and didn't match even inside the overlap.
+
+## My recommendation
+Keep **A (clamp)** in the code, because it adds nothing made up. Then report A and B as a **range** for the wind effects: "a 10 mph crosswind moves a 150-yd 9-iron 10–13 yd". The still-air results, which are the main question, are unaffected.
+
+I haven't changed any code. Everything above was a scratch run.
+
+**Quick question before I write this into PLAN.md:** in your own words, why do the best aims come out the same in still air even though option B makes the ball fly 13 yd shorter at the same speed? (Hint: what does the code do with the swing speed?)
+
+**Student:** give me an overview of where we left off yesterday
+
+*Claude used Bash: `git log --oneline -4 2>/dev/null; git status --short 2>/dev/null`*
+
+**Claude:** We finished one Phase 2 item and were partway through the second. The first one hasn't been committed yet.
+
+## Done: the Table 5 flight check (R3)
+- **What:** the patent lists real test flights at 145 and 168 mph. We flew our model ball at the same launch conditions and compared distance, time in the air and landing angle.
+- **Result:** all three matched, within **2 yd, 0.05 s and about 1°**.
+- **How we set the tolerances (3 yd, 0.1 s, 2°):**
+  - We planted fake bugs to see how much each one moves the numbers.
+  - "Drag 10% too high" moved the carry by about 15 yd.
+  - "Spin never slows down" moved the carry by only about 2 yd, but the flight time by about 0.15 s.
+  - With the spin bug planted, the new test failed, so it can catch real mistakes.
+- **Limit:** the lift and drag numbers come from the same patent, so this checks how our code *uses* them, not the numbers themselves.
+- **Where:** the test is in [tests/test_flight.py](tests/test_flight.py) and [PLAN.md](PLAN.md) is updated. All 29 tests pass.
+- **Your answer to the quiz:** flight time matters because it controls how long the wind can push the ball. That's correct. The other half: a test that checks only carry would have *missed* the spin bug.
+
+## In progress: the high-spin lift and drag numbers
+- **The problem:** the lift/drag table stops at spin ratio 0.284. The 8-iron, 9-iron and PW spin more than that, so the code reuses the table's last value (it "clamps").
+  - That's why they carry too far compared with Trackman: 8-iron +4, 9-iron +6.6, PW +7 yd.
+  - Every club inside the table's range matches within about 3 yd.
+- **We tried three fixes in a scratch run (no code changed):**
+
+  | Option | 9-iron vs Trackman |
+  |---|---|
+  | A. Clamp (current) | +6.6 yd |
+  | B. Extend the table in a straight line | −5.9 yd |
+  | C. USGA patent formula | −37.7 yd (a different ball; doesn't even match inside the overlap) |
+
+- **What we found:**
+  - **In still air the choice doesn't matter:** the best aims come out identical with A or B (0, −2, −5, −14 yd).
+  - **In wind it matters by about 30%:** a 10 mph crosswind moves the ball 10.2 yd with A and 13.4 yd with B.
+- **My recommendation:** keep A in the code, and report wind effects as a range (A to B), since no data can settle it.
+
+## Waiting on you
+1. **The open quiz question:** why do the best aims come out the same in still air, even though option B flies 13 yd shorter at the same speed? (Hint: what does the code do with the swing speed?)
+2. **Commit the Table 5 work** in the VS Code terminal, with your own message:
+   ```
+   git add tests/test_flight.py PLAN.md
+   git commit -m "your message"
+   git push
+   ```
+
+After that comes vectorizing (speed only), then the README write-up and the video before **Dec 1**.
+
+**Student:** im not sure
+
+**Claude:** No problem. Here it is step by step.
+
+## How the code picks the swing
+1. The pin is **150 yd** away.
+2. `shots.conditions()` flies the 9-iron at many speeds (40–160 mph) and makes a table of speed → carry.
+3. It then looks up **the speed that carries exactly 150 yd** and uses that as the golfer's normal swing.
+
+## So what happens with option B?
+- Option B adds more drag at high spin, so at the *same* speed the ball flies shorter.
+- But the code never uses the same speed. It just looks up a faster one:
+  - option A: **106.4 mph** carries 150 yd
+  - option B: **114.3 mph** carries 150 yd
+- **Either way, the average shot lands on the pin.** The misses spread around the pin by the same skill-based amounts, so the landing pattern is nearly the same. The best aim depends only on that pattern, so it comes out the same.
+
+**An everyday comparison:** if your 9-iron goes shorter than you thought, you just swing harder to get 150. Where you *aim* doesn't change, because the ball still ends up around the pin.
+
+## Why wind is different
+Wind acts **during the flight**, and A and B fly differently:
+- B needs a faster swing and has more drag, so the air pushes on the ball harder.
+- That's why the wind drift differs (10.2 vs 13.4 yd), even though both still carry 150 yd in calm air.
+
+## Quick check (yes/no plus one reason)
+If we moved the pin to 140 yd, would option A still choose a **different swing speed** from option B?
+
+**Student:** yes
+
+**Claude:** Correct. For any pin distance, the code looks up the speed that carries there, and because A and B fly differently at the same speed, they need different speeds. The best aim still comes out the same, because the shots land around the pin either way.
+
+I'll record the decision in PLAN.md.
+
+*Claude used Bash: `grep -n -i "high-spin\|high spin\|clamp" PLAN.md`*
+
+*Claude used Bash: `python3 - <<'EOF' p='PLAN.md'; s=open(p).read() old="3. Aerodynamics at high spin: compare the paten...`*
+
+**Claude:** I recorded the decision in [PLAN.md](PLAN.md):
+- We keep option A (the clamp).
+- We report wind effects as a range from A to B. For example, a 10 mph crosswind moves a 150-yd 9-iron 10–13 yd.
+- Still-air results don't change.
+
+No code changed for this step, so the tests are the same as before (all 29 pass).
+
+**Commit both steps now** (Table 5 check and high-spin decision), in the VS Code terminal with your own message:
+```
+git add tests/test_flight.py PLAN.md
+git commit -m "your message"
+git push
+```
+
+**Next on the list: vectorizing.** It fits the 49 flights of the carry table at once instead of one by one, so the app responds faster when you move a slider. The results must come out exactly the same. That is our check. Tell me when you've pushed and we'll start.
+
+**Student:** when our code is planning a shot to 150 yards. it looks at our table for which club speed carries 150 yards. Then it simulates a time step ball flight where the initial speed is whatever it found?
+
+*Claude used Bash: `grep -n "def landing_points" -A 22 shots.py`*
+
+**Claude:** Close. One correction: the time-step flights happen **before** the 4,000 shots, not for each one. The order is:
+
+## Step 1: build the table (time-step flights)
+`shots.conditions()` runs the full time-step physics (`flight.landing`) **49 times**, once for each speed from 40 to 160 mph. That gives two tables:
+- speed → **carry** (how far)
+- speed → **drift** (how far sideways from wind or curve)
+
+## Step 2: find the normal swing
+It looks up the speed that carries 150 yd: **106.4 mph**. That's the golfer's "perfect" swing. This part you had right.
+
+## Step 3: simulate 4,000 shots ([shots.py:82-88](shots.py#L82-L88)), **with no new flights**
+For each shot:
+1. **Random speed:** `speed = 106.4 × (1 + error)`, for example 104.1 mph.
+2. **Look up** its carry and drift in the Step 1 tables, filling in between the 49 rows (interpolation). Nothing is re-flown.
+3. **Random direction:** the aim angle plus a random start-direction error.
+4. **Rotate** that (drift, carry) by the start angle to get the landing spot on the hole.
+
+## Why not fly every shot?
+- A full flight is about 3,000 time steps of Python.
+- 4,000 shots × 61 aims would be about **240,000 flights**. That would take minutes, not under a second.
+- Carry changes smoothly with speed, so filling in between 49 flights loses almost nothing. We checked this in the round-trip test: re-flying the looked-up speed gives 150 yd within 0.5 yd.
+
+This also tells you what vectorizing is for: it speeds up **Step 1** (the 49 flights), which is the slow part each time you change the wind or curve in the app.
+
+**Quick check:** if you change the wind slider in the app, which steps have to be redone: 1, 2, 3, or all of them?
+
+**Student:** all of them
+
+**Claude:** Correct. Wind changes every flight, so:
+1. **Step 1:** the 49 flights must be redone, so there are new carry and drift tables.
+2. **Step 2:** a headwind means a faster swing is needed to carry 150, so there's a new base speed.
+3. **Step 3:** the 4,000 shots use the new tables, so there are new landing spots.
+
+Two things are **not** redone:
+- **The random numbers:** the same seed is used, so the same "luck" is reused. That's common random numbers again.
+- **The skill calibration** (`calibrate`): the golfer's direction and speed spreads are set once in still air. Wind doesn't make you a worse golfer; it just moves the ball.
+
+Of the three steps, **step 1 is the slow one**, about half a second. That's what vectorizing will speed up.
+
+When you've committed and pushed (`git add tests/test_flight.py PLAN.md`, your own message, then `git push`), tell me and we'll start vectorizing.
+
+**Student:** so the first step does each swing speed in whichever wind setting we give, and the drift and spin is done later at step 3, correct?
+
+**Claude:** Half right. Step 1 does every swing speed in the wind you choose, yes. But the **drift and spin are also part of Step 1**, not Step 3.
+
+## Step 1 is all the physics
+Each of the 49 flights includes **everything** that acts on the ball in the air:
+- gravity
+- drag (including from the wind)
+- **spin**: backspin lifts the ball, and spin-axis tilt curves it (fade/draw)
+- **so the drift** (sideways movement from wind and curve) is *computed* here.
+
+Each flight gives back one landing spot. So Step 1 ends with two tables: speed → carry, and speed → drift.
+
+## Step 3 does no physics
+It only adds the golfer's **mistakes** and **looks up** the answers:
+- **random speed error** → look up that speed's carry and drift in the tables
+- **random direction error** → rotate the landing spot by that angle
+
+So Step 3 *uses* the drift, but doesn't *compute* it.
+
+## In one line each
+- **Step 1:** physics. How does a ball at this speed fly in this wind with this spin?
+- **Step 2:** which speed carries to the pin?
+- **Step 3:** the golfer's mistakes. Random speeds and directions, answers looked up from Step 1.
+
+**One more quick check:** if you changed the golfer's skill level in the app (for example, Tour pro → High amateur) but left the wind alone, does Step 1 need to be redone?
+
+**Student:** oh so random error is added later
+
+**Claude:** Yes. The physics (Step 1) is done for perfect swings only. The golfer's random errors are added afterward, in Step 3.
+
+That split is why the code is fast:
+- The **slow** part, the physics (49 flights × about 3,000 time steps), runs once for each wind and curve setting.
+- The **fast** part, the errors (4,000 random shots × 61 aims), is only number lookups and rotations.
+
+It's also why changing **skill** doesn't redo Step 1. Skill only changes how big the random errors are in Step 3, and the ball's physics stays the same. That was the answer to my last question: **no**.
+
+Ready to start vectorizing (speeding up Step 1) once you've committed and pushed?
+
+**Student:** explain again how we are speeding up step 1
+
+**Claude:** We'll make Step 1 faster by **flying all 49 balls together** instead of one after another.
+
+## Now: one ball at a time
+```
+for each of the 49 speeds:          ← Python loop (49 times)
+    while the ball is in the air:   ← Python loop (~3,000 times)
+        update x, y, z, vx, vy, vz for ONE ball
+```
+That's 49 × 3,000 ≈ **150,000 trips through Python**, each one updating a single ball. Python is slow at each trip, and that overhead adds up to about half a second.
+
+## Vectorized: all 49 balls at once
+```
+x, y, z, vx, vy, vz = arrays of 49 numbers (one per ball)
+while any ball is still in the air:  ← one loop (~3,000 times)
+    update ALL 49 balls in one numpy step
+```
+- Each variable becomes a **numpy array**: `vx` holds 49 velocities, not 1.
+- numpy does the maths for all 49 in **fast compiled code** (C), in one go.
+- That's about **3,000 trips through Python instead of 150,000**, so we expect it to be many times faster.
+
+**An everyday comparison:** marking 49 exams one question at a time, all the way through each exam, versus doing question 1 on all 49, then question 2 on all 49. It's the same marking, with much less switching between exams.
+
+## One complication: balls land at different times
+A slow ball lands sooner than a fast one. So we:
+- keep a **mask**, a True/False array saying "still flying?"
+- record each ball's landing spot when it first hits the ground
+- stop moving that ball while the others keep flying
+
+## What doesn't change
+- **The physics equations:** same gravity, drag, lift, spin decay and time step (`dt = 0.002`).
+- **So the answers must be identical.** That's our check: the new tables must match the old ones to tiny round-off differences, and all 29 tests must still pass.
+- We'll also **time** old vs new to confirm it's actually faster.
+
+**Quick check:** why do we need the "still flying?" mask, and what would go wrong without it?
+
+**Student:** answer: we would keep adding timestep calculations to balls that have already landed
+
+**Claude:** Correct. Those balls would keep falling **through the ground**, so they'd keep moving forward and the landing spots would come out too long.
+
+Building it now. I'll add one function to flight.py, `landings()`, which flies many speeds at once. The old `trajectory()` stays, because the plots and the single-flight tests use it.
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/flight.py`*
+
+*Claude used Bash: `.venv/bin/python -c " import flight, numpy as np, time n = flight.clubs.loc['9 Iron']; sp = np.linsp...`*
+
+**Claude:** It matches the old loop **exactly**, a difference of 0.0 yd in all three conditions, and runs **5× faster** (0.09 s instead of 0.43 s). Now I'll switch `shots.conditions()` to use it.
+
+*Claude used Bash: `grep -n "def conditions" -A 16 shots.py`*
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/shots.py`*
+
+*Claude used Bash: `cat >> tests/test_flight.py <<'EOF' # ---- vectorized flights ---- def test_landings_matches_one_bal...`*
+
+**Claude:** All 30 tests pass and main.py's results are identical. The full test suite also got faster (8.4 s → 5.3 s). Marking it done in PLAN.md:
+
+*Claude used Bash: `grep -n -i "vectori" PLAN.md`*
+
+*Claude used Bash: `sed -n 70,82p PLAN.md`*
+
+*Claude used Bash: `.venv/bin/python -c " import time, numpy as np, optimize, main, shots shots.calibrate('Mid amateur (...`*
+
+*Claude used Bash: `sed -i '' 's/well under the target (see timing below)/0.23 s, well under the "few seconds" target/' ...`*
+
+**Claude:** Vectorizing is done, so the Phase 2 list in PLAN.md is all checked off.
+
+## What changed
+1. **New function [flight.py `landings()`](flight.py):** the same physics as `trajectory()`, but each variable (`x`, `vx`, …) is an array with one entry per ball.
+   - `flying = z >= 0` is the "still in the air?" mask.
+   - `vx[f] += ...` updates **only** the balls where the mask is True, so a ball that has landed stops moving.
+   - The loop ends when no ball is flying (`while flying.any()`).
+2. **[shots.py `conditions()`](shots.py#L37):** the 49-flight loop is replaced by one call to `flight.landings()`.
+3. **`trajectory()` is kept,** because the flight-path plots need the whole path of one ball, not only where it lands.
+
+## Checks
+- **Identical answers:** the new test `test_landings_matches_one_ball_at_a_time` requires exactly the same landing spot as the old loop, in still air, wind, and curve plus thin air. The difference is 0.0 yd.
+- **Faster:**
+  - 49 flights: 0.43 s → 0.09 s (**5×**)
+  - full sweep, 4,000 shots × 30 aims with a new wind: **0.23 s** (the plan's target was "a few seconds")
+  - test suite: 8.4 s → 5.3 s
+- main.py's best aims are unchanged. **All 30 tests pass.**
+
+**Quick question:** the new test checks for an **exact** match (`==`), not "within 0.5 yd". Why are we allowed to be that strict here, when the Trackman test needed a 2 yd tolerance?
+
+## Commit (three steps since your last push)
+In the VS Code terminal, with your own message:
+```
+git add flight.py shots.py tests/test_flight.py PLAN.md
+git commit -m "your message"
+git push
+```
+This covers the Table 5 check, the high-spin decision and the vectorizing. Pushing also updates the live app, which will now be faster.
+
+**Next:** Phase 2 is finished. Before **Dec 1** we still need the README write-up and the video, and next in PLAN.md is Phase 3.
+
+**Student:** give me a one line update on how we changed/incorporated the table 5 values
+
+**Claude:** We added a test that flies our model ball at the patent's Table 5 launch conditions. Its carry, flight time and landing angle match the patent within 2 yd, 0.05 s and 1.1°, so the test passes. We didn't change the model itself.
+
+**Student:** did we end up using the clamp numbers
+
+**Claude:** Yes. The code still uses the clamp (option A). Above spin ratio 0.284 it reuses the table's last lift and drag values.
+
+- **Why:** it's the only option that doesn't add made-up values. The straight-line extension overcorrected (9-iron −5.9 yd), and the USGA formula came from a different ball (about −37 yd).
+- **Effect:** still-air best aims come out the same either way. Wind effects are reported as a range covering both options, for example a 10 mph crosswind moves the 9-iron 10–13 yd.
+- **The Table 5 test isn't affected:** those driver-like flights have a spin ratio of about 0.10, well inside the table, so the clamp never kicks in there.
+
+**Student:** Above spin ratio 0.284 it reuses the table's last lift and drag values. do you mean it uses the last values on the table?
+
+**Claude:** Yes. The table's last row is spin ratio **0.284 → lift 0.289, drag 0.3225**. Any spin ratio above 0.284 just gets those same two numbers.
+
+For example, the 9-iron starts at a spin ratio of about **0.40**. The table has no row for 0.40, so `np.interp` hands back the 0.284 values (lift 0.289, drag 0.3225), as if the ball were spinning at 0.284.
+
+That's "clamping": anything past the end of the table is held at the last value instead of being extended. In real life, more spin probably means more drag, so the clamp likely gives the 9-iron too little drag. That would explain why it carries about 7 yd too far compared with Trackman.
+
+**Student:** print out that table here for me real quicl
+
+**Claude:** This is the lift and drag table from US Patent 6,729,976: the prior-art ball, with each value averaged over its two orientations (PP and PH).
+
+| Spin ratio | Lift (CL) | Drag (CD) |
+|---|---|---|
+| 0.085 | 0.1445 | 0.2205 |
+| 0.095 | 0.1525 | 0.2210 |
+| 0.106 | 0.1630 | 0.2240 |
+| 0.122 | 0.1770 | 0.2290 |
+| 0.142 | 0.1965 | 0.2380 |
+| 0.170 | 0.2275 | 0.2590 |
+| 0.213 | 0.2665 | 0.2960 |
+| **0.284** | **0.2890** | **0.3225** |
+
+The last row (bold) is what the code uses for every spin ratio above 0.284, including the 8-iron (0.35), the 9-iron (0.40) and the PW (0.46).
+
+**Student:** is this table per club or is it just in order of arbitrary increments
+
+**Claude:** It's **not per club**. Each row is one condition the patent measured the ball at, and the uneven spacing just reflects which spin ratios they tested.
+
+The table describes the **ball**, not the club. Lift and drag depend on how fast the ball is spinning compared with how fast it's moving:
+
+**spin ratio = (spin speed at the ball's surface) / (ball speed)**
+
+Any ball, from any club, has some spin ratio at each moment, and the code looks up lift and drag from that.
+
+Two things follow:
+- **The club only sets the starting spin ratio.** A driver starts around 0.08 (fast ball, low spin) and a 9-iron around 0.40 (slower ball, lots of spin).
+- **The spin ratio changes during the flight.** The ball slows down faster than the spin decays, so the ratio rises. That's why the code looks up lift and drag again **every time step** (about 3,000 lookups per flight), not once per club.
+
+For example, a 7-iron starts at 0.296, already just past the last row, and its ratio keeps rising. So it's using the clamped values for its whole flight.
+
+**Student:** do we know how fast the ratio rises for each club, or is this where we start assuming the 2.8 last value
+
+**Claude:** The ratio itself we do know: the simulation calculates it at every step from the ball's speed and spin. What we *assume* is the lift and drag once it goes past 0.284. Here's how far each club gets:
+
+*Claude used Bash: `.venv/bin/python -c " import flight, numpy as np dt=0.002 for c,r in flight.clubs.iterrows(): x,y,z=...`*
+
+*Claude used Bash: `python3 - <<'EOF' p='PLAN.md'; s=open(p).read() old="Report wind effects as this A–B range." assert ...`*
+
+**Claude:** I've added this to [PLAN.md](PLAN.md). Include it in your commit: `git add flight.py shots.py tests/test_flight.py PLAN.md`.
+
+**Student:** so what did we do in the table 5 check
+
+**Claude:** The Table 5 check was a second, independent test that our flight physics is right.
+
+1. **The data:** US Patent 6,729,976's Table 5 lists real test flights of a golf ball:
+   - launch conditions: 145 mph at 3,000 rpm, and 168 mph at 3,500 rpm, both at an 8° launch
+   - results: **carry distance, time in the air, and landing angle**.
+2. **What we did:** flew our model ball with those same launch conditions and compared all three numbers.
+3. **Results:** our model vs the patent (the average of the ball's two orientations, because our lift and drag values are that average):
+
+   | | Carry | Time | Landing angle |
+   |---|---|---|---|
+   | 145 mph | 220.8 vs 218.9 yd | 5.40 vs 5.39 s | 27.3 vs 28.4° |
+   | 168 mph | 270.8 vs 269.1 yd | 6.96 vs 6.92 s | 38.9 vs 38.8° |
+
+4. **The tolerances (3 yd, 0.1 s, 2°):** we planted fake bugs to see what a real mistake looks like.
+   - drag 10% too high → the carry moves about 15 yd
+   - spin never slows down → the carry moves only about 2 yd, but the flight time moves about 0.15 s
+   - So the tolerances sit above our honest error but below those bugs. With the spin bug planted, the test failed, as it should.
+5. **Why it matters:** earlier tests only checked *where* the ball lands. This one also checks *how* it flies (time in the air and landing angle), which affects how much the wind can push it.
+6. **Limit:** the lift and drag numbers come from the same patent. So this checks how our code *uses* them (time stepping, lift direction, spin decay), not the numbers themselves. Those flights stay inside the table (spin ratio about 0.10–0.18), so the clamp doesn't come into it.
+
+**Where:** `test_patent_table5_flights` in [tests/test_flight.py](tests/test_flight.py). We didn't change the model itself.
+
+**Student:** when you say we compared our model vs. patent. The patent just uses one same ratio while ours is calculated through the time step up until 2.8?
+
+**Claude:** Let me check what the patent says about how Table 5 was made before answering.
+
+*Claude used Bash: `.venv/bin/python -c " import pandas as pd for sh in ['README','sources','gaps']: d=pd.read_excel('da...`*
+
+*Claude used Bash: `.venv/bin/python -c " import pypdf" 2>/dev/null && echo has || (command -v pdftotext && pdftotext so...`*
+
+*Claude used Read: `/Users/seanshim/python/02120sshim2026/sources/US6729976.pdf`*
+
+*Claude used Bash: `.venv/bin/python -c "import fitz" 2>&1; .venv/bin/pip list 2>/dev/null | grep -i -E "pdf|mupdf"; ls ...`*
+
+**Claude:** No PDF reader is installed locally, so I'll read the patent's public text on Google Patents.
+
+*Claude used ToolSearch*
+
+*Claude used WebFetch* (x2)
+
+*Claude used Bash: `.venv/bin/python -c " import flight, numpy as np dt=0.002 for v,r in [(145.4,3000),(168.4,3500)]: x,...`*
+
+**Claude:** Not quite. Two different things are getting mixed up here.
+
+**1. Table 5 isn't "one ratio."** It gives only the **launch** conditions (speed, 8° angle, rpm, so a starting ratio of about 0.10) and the **results** (carry, time, angle). A real ball in flight slows down while it keeps spinning, so its ratio changes along the way too.
+
+I checked the patent text to see how they got those numbers. **It doesn't say** whether Table 5 comes from real hit balls or from their own computer simulation, or whether their lift and drag change during the flight. All it says is that each ball was compared "at the same speed, angle, and back spin." So that's an open question we should state honestly.
+
+**2. Our model recalculates the ratio every time step,** and for these two flights it **never reaches the 0.284 clamp**:
+
+| Table 5 flight | Ratio at launch | Highest ratio in flight |
+|---|---|---|
+| 145 mph, 3,000 rpm | 0.103 | 0.202 |
+| 168 mph, 3,500 rpm | 0.104 | 0.253 |
+
+So for this check, every lift and drag value comes from **inside** the measured table, with no clamping. That makes it a clean test of the physics. (The clamp only matters for the 5-wood and shorter clubs, as we saw in the last table.)
+
+And a small correction to your number: the table ends at **0.284**, not 2.8. Spin ratios are always well below 1 for these shots.
+
+**Student:** give me the entierty of table 5 in our chat
+
+**Claude:** Here is Table 5 from US Patent 6,729,976, as stored in our `aero_flight_check` sheet:
+
+| Ball | Orientation | Ball speed (mph) | Launch angle (°) | Spin (rpm) | Flight distance (yd) | Flight time (s) | Impact angle (°) |
+|---|---|---|---|---|---|---|---|
+| prior art | PP | 168.4 | 8 | 3500 | 267.2 | 7.06 | 41.4 |
+| prior art | PH | 168.4 | 8 | 3500 | 271.0 | 6.77 | 36.2 |
+| invention | PP | 168.4 | 8 | 3500 | 276.7 | 7.14 | 39.9 |
+| invention | PH | 168.4 | 8 | 3500 | 277.6 | 7.14 | 39.2 |
+| prior art | PP | 145.4 | 8 | 3000 | 220.8 | 5.59 | 31.3 |
+| prior art | PH | 145.4 | 8 | 3000 | 216.9 | 5.18 | 25.4 |
+| invention | PP | 145.4 | 8 | 3000 | 226.5 | 5.61 | 29.3 |
+| invention | PH | 145.4 | 8 | 3000 | 226.5 | 5.60 | 28.7 |
+
+How to read it:
+- **Ball:** "prior art" is the ordinary ball the patent compares against. "Invention" is the patent's new ball.
+- **Orientation:** PP and PH are the two ways the ball was oriented by its seam. Same ball, slightly different flight.
+- **Impact angle:** how steeply the ball comes down when it lands.
+
+**Our test uses only the four prior-art rows,** because our lift and drag values come from the prior-art ball. We average PP and PH, because our coefficients are that average too.
+
+**Student:** " checked our simulations flight carry, time, and landing angle with published data, vectorized 49 ball flights per swing speed to reduce runtime, and decided to keep spin ratio of 0.284 as high limit for simulation to reduce assumtions"
+
+is this a good message for the push and commit
+
+**Claude:** Almost. Two small wording fixes would make it accurate:
+
+1. **"49 ball flights per swing speed"** is backwards. It's **one flight per swing speed, 49 speeds, all flown at once**.
+2. **"keep spin ratio of 0.284 as high limit"** sounds like the spin ratio itself is capped. It isn't: the ratio keeps rising in flight. What's capped is the **lift and drag values**, which hold at the table's last row (0.284).
+
+Suggested version:
+
+```
+checked flight carry, time, and landing angle against patent Table 5; vectorized the 49 swing-speed flights (5x faster, same results); kept lift/drag fixed at the table's last value (spin ratio 0.284) above that ratio to avoid made-up values
+```
+
+Then, in the VS Code terminal:
+```
+git add flight.py shots.py tests/test_flight.py PLAN.md
+git commit -m "your message"
+git push
+```
+
+Remember to drop the `< >` if you copy from a template. Pushing also updates the live app.
+
+**Student:** "keep spin ratio of 0.284 as high limit" sounds like the spin ratio itself is capped. It isn't: the ratio keeps rising in flight. What's capped is the lift and drag values, which hold at the table's last row (0.284).
+
+what is the difference. isn't it the same thing
+
+**Claude:** In our code it comes out the same. Good catch.
+
+The spin ratio is used for **only one thing**: looking up lift and drag. So "pretend the ratio is 0.284" and "use the 0.284 row's lift and drag" give exactly the same numbers. I overstated the difference.
+
+The only reason to prefer the second wording is what a **reader** might picture:
+- **"Spin ratio capped at 0.284"** could sound like we changed the ball's spin or speed to keep the ratio low, as if the ball were forced to spin slower.
+- **What actually happens:** the ball's speed and spin change normally through the flight (the speed drops, the spin decays 4%/s). Only the lift and drag *lookup* stops at the table's last row.
+
+So your idea was right. It's just a wording choice to make it clear we didn't touch the ball's actual spin. Either of these works:
+- "...kept lift/drag at the table's last value above spin ratio 0.284..."
+- "...capped the spin ratio used for the lift/drag lookup at 0.284..."
+
+**Student:** oh so after the ball goes over 0.284, are we using whatever the timestep physics simulation gives us?
+
+**Claude:** Yes, mostly. The time-step simulation keeps running normally the whole flight. Only **one input** to it gets frozen.
+
+At every time step, before and after 0.284, the code does this:
+
+| Step | Past 0.284? |
+|---|---|
+| 1. Compute the ball's speed relative to the air | normal |
+| 2. Compute the spin ratio (e.g. 0.40) | normal, keeps rising |
+| 3. **Look up lift and drag for that ratio** | **frozen**: always lift 0.289, drag 0.3225 |
+| 4. Compute the forces: gravity, drag, lift (which depend on speed², air density, direction) | normal |
+| 5. Update velocity and position | normal |
+| 6. Spin decays 4% per second | normal |
+
+So past 0.284, the forces still change every step, because the ball's speed and direction keep changing. Drag = coefficient × speed², so a slower ball gets less drag even with a frozen coefficient.
+
+Only the coefficient (how "draggy" or "lifty" the ball is per unit of speed²) stops updating. In real life it would probably keep rising with more spin, which is why the 8-iron, 9-iron and PW carry a bit too far.

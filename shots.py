@@ -41,9 +41,8 @@ def conditions(pin_y, tilt_deg=0.0, wind_mph=(0.0, 0.0), rho=flight.RHO):
     golfer allows for the wind in distance, e.g. more club into a headwind)."""
     nine = flight.clubs.loc["9 Iron"]
     speeds = np.linspace(40, 160, 49)                # 2.5 mph steps; wide enough that wild shots are not clamped
-    landings = np.array([flight.landing(s, nine.launch_angle_deg, nine.spin_rate_rpm, tilt_deg, wind_mph, rho)
-                         for s in speeds])
-    drifts, carries = landings[:, 0], landings[:, 1]
+    drifts, carries = flight.landings(speeds, nine.launch_angle_deg, nine.spin_rate_rpm,
+                                      tilt_deg, wind_mph, rho)   # all 49 flights at once
     carry_of_speed = lambda s: np.interp(s, speeds, carries)
     drift_of_speed = lambda s: np.interp(s, speeds, drifts)
     return carry_of_speed, drift_of_speed, flight.speed_for_carry(pin_y, speeds, carries)

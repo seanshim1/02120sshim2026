@@ -1,11 +1,14 @@
 """Tests for flight.py: the ball-flight physics.
 
 No-air formula, PGA Tour driver carry, the 9-iron speed lookup round trip, the 3-D
-behaviour (wind and spin-axis tilt push the ball the right way), and air density.
+behaviour (wind and spin-axis tilt push the ball the right way), air density, and the
+patent's Table 5 test flights (distance, flight time, landing angle), and the vectorized
+landings() matching the one-ball loop exactly.
 """
 import math
 import flight
 import numpy as np
+import pandas as pd
 
 def test_no_air_matches_formula():
     v = 150 * flight.MPH
@@ -106,3 +109,34 @@ def test_thinner_air_carries_further():
     thick, thin = (flight.carry_yards(106.4, NINE.launch_angle_deg, NINE.spin_rate_rpm, rho=r)
                    for r in (1.225, 1.12))
     assert thin > thick
+
+
+# ---- R3: the patent's own test flights (US 6,729,976 Table 5) ----
+
+def test_patent_table5_flights():
+    # The patent flew the prior-art ball in two orientations (PP, PH). Our coefficients are
+    # the average of the two, so compare with the average flight. Time and landing angle
+    # check HOW the ball flies, not only where it lands.
+    # Tolerances: honest error is <= 2.0 yd, 0.05 s, 1.1 deg. Planted bugs: drag 10% high
+    # moves carry 14-19 yd; no spin decay moves carry only ~2 yd but time 0.11-0.18 s.
+    table = pd.read_excel(flight.DATA, sheet_name="aero_flight_check")
+    table = table[table.ball == "prior_art"]
+    for (speed, launch, rpm), rows in table.groupby(["ball_speed_mph", "launch_angle_deg", "spin_rpm"]):
+        xs, ys, zs = flight.trajectory(speed, launch, rpm)
+        time = (len(ys) - 1) * 0.002                       # steps x dt (trajectory's default)
+        angle = math.degrees(math.atan2(zs[-2] - zs[-1], ys[-1] - ys[-2]))
+        assert abs(ys[-1] - rows.flight_distance_yards.mean()) < 3.0, (speed, ys[-1])
+        assert abs(time - rows.flight_time_s.mean()) < 0.1, (speed, time)
+        assert abs(angle - rows.impact_angle_deg.mean()) < 2.0, (speed, angle)
+
+
+# ---- vectorized flights ----
+
+def test_landings_matches_one_ball_at_a_time():
+    # landings() flies many balls at once with the same steps as trajectory(), so it must
+    # give exactly the same landing spots (in still air, and with wind, curve and thin air).
+    speeds = np.linspace(40, 160, 13)
+    for kwargs in ({}, {"wind_mph": (10, -10)}, {"tilt_deg": 10, "rho": 1.146}):
+        xs, ys = flight.landings(speeds, NINE.launch_angle_deg, NINE.spin_rate_rpm, **kwargs)
+        for s, x, y in zip(speeds, xs, ys):
+            assert (x, y) == flight.landing(s, NINE.launch_angle_deg, NINE.spin_rate_rpm, **kwargs)

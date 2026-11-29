@@ -88,6 +88,41 @@ def landing(speed_mph, launch_deg, rpm, tilt_deg=0.0, wind_mph=(0.0, 0.0), rho=R
     return xs[-1], ys[-1]
 
 
+def landings(speeds_mph, launch_deg, rpm, tilt_deg=0.0, wind_mph=(0.0, 0.0), rho=RHO, dt=0.002):
+    """Landing spots for MANY ball speeds at once: (yards right, yards forward) arrays.
+
+    Same physics and time steps as trajectory(), but every variable is an array with one
+    entry per ball, so numpy updates all the balls in one step instead of one Python loop
+    per ball. `flying` marks the balls still in the air; a ball that lands stops moving."""
+    v = np.asarray(speeds_mph, dtype=float) * MPH
+    launch = math.radians(launch_deg)
+    vx, vy, vz = np.zeros_like(v), v * math.cos(launch), v * math.sin(launch)
+    x, y, z = np.zeros_like(v), np.zeros_like(v), np.zeros_like(v)
+    wx, wy = wind_mph[0] * MPH, wind_mph[1] * MPH
+    tilt = math.radians(tilt_deg)
+    kx, kz = math.cos(tilt), -math.sin(tilt)
+    w = rpm * 2 * math.pi / 60
+    flying = np.ones(v.shape, dtype=bool)
+    while flying.any():
+        f = flying                                   # update only the balls still in the air
+        ux, uy, uz = vx[f] - wx, vy[f] - wy, vz[f]
+        s = np.sqrt(ux * ux + uy * uy + uz * uz)
+        sr = w * DIAM / 2 / s
+        cl, cd = np.interp(sr, SR, CL), np.interp(sr, SR, CD)
+        q = 0.5 * rho * AREA * s * s / MASS
+        lx, ly, lz = -kz * uy, kz * ux - kx * uz, kx * uy
+        n = np.sqrt(lx * lx + ly * ly + lz * lz)
+        vx[f] += q * (cl * lx / n - cd * ux / s) * dt
+        vy[f] += q * (cl * ly / n - cd * uy / s) * dt
+        vz[f] += (q * (cl * lz / n - cd * uz / s) - G) * dt
+        x[f] += vx[f] * dt
+        y[f] += vy[f] * dt
+        z[f] += vz[f] * dt
+        w *= 1 - 0.04 * dt                           # same spin for every ball (same club)
+        flying = z >= 0
+    return x / YD, y / YD
+
+
 def carry_yards(speed_mph, launch_deg, rpm, rho=RHO, air=True, dt=0.002):
     """Carry (yards down the line) of a straight shot in still air."""
     return landing(speed_mph, launch_deg, rpm, rho=rho, air=air, dt=dt)[1]
