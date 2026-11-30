@@ -23,7 +23,7 @@ import plots
 import scoring
 import shots
 
-AIMS = np.arange(-60, 61, 1.0)                       # wider than main.AIMS: wind and curve move the best aim
+AIM_REACH = 45                                       # yards each side of where the curve says to aim (and of the flag)
 TEE_AIMS = np.arange(-90, 91, 1.0)                   # a slice curves a drive 20-55 yd (shots.drive_curve), on top of a dogleg's aim
 AIRS = {"Standard (sea level, 15 °C)": flight.RHO,
         # Median daytime air density at South Park, Apr-Oct 2021-2025, from the Open-Meteo
@@ -44,11 +44,20 @@ BUNKER_PLAY = {"Don't know (typical for my skill level)": None,
                "Poor (rarely up and down)": "High amateur (97-120)"}
 
 
+def aims_for(drift):
+    """Aim points (whole yards) for a shot that drifts `drift` yards right (curve and wind):
+    AIM_REACH either side of both the flag (0) and aiming off by the drift (-drift), so the
+    best aim is never off the end of the slider (a 30-degree slice with a 3-wood drifts
+    85 yd) and the flag is always there to compare with."""
+    c = round(drift)
+    return np.arange(min(0, -c) - AIM_REACH, max(0, -c) + AIM_REACH + 1, 1.0)
+
+
 @st.cache_data
-def sweep(hole_name, name, ratio, cross, head, tilt, rho, bunker_skill):
+def sweep(hole_name, name, ratio, cross, head, tilt, rho, bunker_skill, aims):
     """optimize.sweep for one combination of inputs, computed once and remembered
     (Streamlit re-runs this whole file every time a widget changes)."""
-    return optimize.sweep(AIMS, name, HOLES[hole_name], ratio, tilt_deg=tilt, wind_mph=(cross, head),
+    return optimize.sweep(np.array(aims), name, HOLES[hole_name], ratio, tilt_deg=tilt, wind_mph=(cross, head),
                           rho=rho, bunker_skill=bunker_skill)
 
 
@@ -59,9 +68,10 @@ def tee_sweep(hole_name, name, ratio, bunker_skill, tilt):
 
 
 @st.cache_data
-def next_shot_sweep(hole_name, name, ratio, bunker_skill, ball, lie):
+def next_shot_sweep(hole_name, name, ratio, bunker_skill, ball, lie, tilt, aims):
     """optimize.approach_sweep from the ball (par 4 'next shot' mode), remembered like sweep."""
-    return optimize.approach_sweep(ball, AIMS, name, HOLES[hole_name], lie, ratio, bunker_skill=bunker_skill)
+    return optimize.approach_sweep(ball, np.array(aims), name, HOLES[hole_name], lie, ratio, bunker_skill=bunker_skill,
+                                   tilt_deg=tilt)
 
 
 def move_ball_to_last_aim():
@@ -127,11 +137,12 @@ with st.expander("Conditions: wind, shot curve, air", expanded=True):
     rho = AIRS[w4.radio("Air", list(AIRS))]
 next_shot, ball = False, None
 if par4:
-    st.info("On par 4s and 5s only the shot curve is used, for the tee shot (a steady fade or slice "
-            "bends every drive the same way). Wind and air are not applied here yet.")
+    st.info("On par 4s and 5s only the shot curve is used (a steady fade or slice bends every tee shot "
+            "and next shot the same way). Wind and air are not applied here yet.")
     next_shot = st.radio("Which shot?", ["Tee shot", "Next shot, from where my ball is"], horizontal=True,
                          on_change=move_ball_to_last_aim,
-                         help="Switching to the next shot starts your ball where you aimed the tee shot.") != "Tee shot"
+                         help="Switching to the next shot starts your ball where your tee shot finishes on average "
+                              "(where you aimed it, moved by your fade or draw).") != "Tee shot"
 if next_shot:
     # The ball starts where the last shot was aimed (move_ball_to_last_aim); keep it on the hole.
     st.session_state.setdefault("ball_y", 230)
@@ -141,8 +152,9 @@ if next_shot:
     ball_y = b1.slider("Your ball: yards from the tee", 0, int(pin[1]) - 1, key="ball_y")
     ball_x = b2.slider("Your ball: yards left (-) / right (+) of the straight tee-to-green line", -100, 100,
                        key="ball_x")
-    b3.button("Hit it: next shot from my aim point", on_click=move_ball_to_last_aim,
-              help="Moves your ball to where you are aiming now, for the shot after this one.")
+    b3.button("Hit it: next shot from where it lands", on_click=move_ball_to_last_aim,
+              help="Moves your ball to where this shot finishes on average (your aim point, moved by "
+                   "your fade or draw), for the shot after this one.")
     ball = (float(ball_x), float(ball_y))
     lie = optimize.ball_lie(ball, hole)
     d_pin = float(np.hypot(*(pin - np.array(ball))))
@@ -157,22 +169,35 @@ if next_shot:
                    f"the way closer: {1 + np.interp(d_pin * 2 / 3, optimize.LONG_DISTANCES, fairway_v):.2f} "
                    f"strokes to hole out on average.")
         st.stop()
+    reach = shots.longest_fairway_shot(name, shots.SHAPES[shape])
+    if d_pin > reach and lie in ("fairway", "rough"):
+        # Out of reach: the next shot is a lay-up, valued as in the tee-shot lookahead
+        # (optimize.approach_values: lay up to where the green is in reach).
+        value = np.interp(d_pin, optimize.LONG_DISTANCES, fairway_v if lie == "fairway" else rough_v)
+        st.info(f"Your ball is in the **{lie}**, {d_pin:.0f} yd from the pin: out of reach (your longest "
+                f"club from the fairway goes about {reach:.0f} yd). Lay up down the middle: "
+                f"{value:.2f} strokes to hole out on average. Move the ball within {reach:.0f} yd of the pin "
+                f"to see where to aim at the green.")
+        st.stop()
     if lie == "sand" or d_pin < optimize.CHIP_LIMIT:
         table = {"sand": sand_chip, "fairway": fairway_chip}.get(lie, rough_chip)
         st.success(f"{'Bunker shot' if lie == 'sand' else 'Chip'} from {d_pin:.0f} yd: play at the flag. "
                    f"{np.interp(d_pin, scoring.DISTANCES, table):.2f} strokes to hole out on average.")
         st.stop()
     st.write(f"Your ball is in the **{lie}**, {d_pin:.0f} yd from the pin.")
-    clouds, means = next_shot_sweep(hole_name, name, shots.SHAPES[shape], bunker_skill, ball, lie)
-    aims = AIMS
+    aims = aims_for(optimize.approach_curve(d_pin, tilt))
+    clouds, means = next_shot_sweep(hole_name, name, shots.SHAPES[shape], bunker_skill, ball, lie, tilt,
+                                    tuple(aims))
     target, middle_label, score_label = "aim", "aiming at the flag", "Strokes to hole out from here"
 elif par4:
     clouds, means = tee_sweep(hole_name, name, shots.SHAPES[shape], bunker_skill, tilt)
     aims = TEE_AIMS
     target, middle_label, score_label = "tee aim", "aiming down the middle", "Strokes for the hole"
 else:
-    clouds, means = sweep(hole_name, name, shots.SHAPES[shape], cross, head, tilt, rho, bunker_skill)
-    aims = AIMS
+    _, drift_of_speed, base_speed = shots.conditions(pin[1], tilt, (cross, head), rho)
+    aims = aims_for(float(drift_of_speed(base_speed)))
+    clouds, means = sweep(hole_name, name, shots.SHAPES[shape], cross, head, tilt, rho, bunker_skill,
+                          tuple(aims))
     target, middle_label, score_label = "aim", "aiming at the flag", "Strokes at your aim"
 best = means.argmin()
 flag = means[aims == 0][0]
@@ -201,24 +226,33 @@ ax1.scatter(p[:, 0], p[:, 1], s=3 if par4 else 4, alpha=0.5, c=colours)
 ax1.plot(*pin, "k^", ms=8)
 if par4:
     ax1.plot(0, 0, "kv", ms=8)
+    # finish: where the shot ends up on average = the aim point moved sideways by the curve.
     if next_shot:
         to_pin = (pin - np.array(ball)) / d_pin
-        aim_point = pin + aim * np.array([to_pin[1], -to_pin[0]])
+        right_of_line = np.array([to_pin[1], -to_pin[0]])
+        aim_point = pin + aim * right_of_line
+        finish = aim_point + optimize.approach_curve(d_pin, tilt) * right_of_line
         ax1.plot(*ball, "o", color="white", mec="black", ms=9)
         ax1.plot([ball[0], aim_point[0]], [ball[1], aim_point[1]], "k:", lw=1)
-        ax1.plot(*aim_point, "kx", ms=12, mew=3)
     else:
         aim_point = optimize.tee_target(aim, name, hole, shots.SHAPES[shape])
-        ax1.plot(*aim_point, "kx", ms=12, mew=3)
-    st.session_state["last_aim_point"] = (float(aim_point[0]), float(aim_point[1]), hole_name)
-    xs = np.r_[hole["centreline"][:, 0], pin[0]]
+        finish = optimize.tee_target(aim + shots.drive_curve(name, tilt, shots.SHAPES[shape]), name, hole,
+                                     shots.SHAPES[shape])
+    ax1.plot(*aim_point, "kx", ms=12, mew=3)
+    if tilt:
+        ax1.plot(*finish, "o", color="none", mec="black", ms=12, mew=2)
+        ax1.annotate("", finish, aim_point, arrowprops=dict(arrowstyle="->", color="black", lw=1))
+    # The next shot starts where this one finishes on average (= the aim point when it doesn't curve).
+    st.session_state["last_aim_point"] = (float(finish[0]), float(finish[1]), hole_name)
+    xs = np.r_[hole["centreline"][:, 0], pin[0], aim_point[0]]
     ax1.set(xlim=(min(-70, xs.min() - 50), max(70, xs.max() + 50)), ylim=(-10, pin[1] + 40), aspect="equal",
             xlabel="yards left / right",
             ylabel="yards from the tee",
             title=f"Where the {'next shots' if next_shot else 'drives'} land ({plots.SHOW:,} shown)")
 else:
     ax1.plot(aim, pin[1], "kx", ms=12, mew=3)
-    ax1.set(xlim=(-70, 70), ylim=(pin[1] - 55, pin[1] + 55), aspect="equal", xlabel="yards left / right",
+    ax1.set(xlim=(min(-70, aim - 15), max(70, aim + 15)), ylim=(pin[1] - 55, pin[1] + 55), aspect="equal",
+            xlabel="yards left / right",
             ylabel="yards from ball", title=f"Where the shots land ({plots.SHOW:,} shown)")
 ax2.plot(aims, means, "tab:purple", lw=2)
 ax2.plot(aims[best], means[best], "k*", ms=14, label=f"best {target}")
@@ -262,7 +296,8 @@ t1, t2 = st.columns((1, 2))
 t1.dataframe(totals.rename(columns={"score": "score (greedy aims)", "saved": "strokes saved per round"}).round(2))
 t2.dataframe(saved.round(3), height=280)
 st.caption("Strokes saved by the best aim compared with the 'greedy' aim Broadie & Ko assume (the flag on par "
-           "3s, the middle of the fairway off the tee on par 4s and 5s), default miss shape, no wind. The best "
+           "3s, the middle of the fairway off the tee on par 4s and 5s), default miss shape, straight shots (no "
+           "fade or draw), no wind. The best "
            "aim is chosen with one set of random shots and its saving measured with a fresh set, so luck in the "
            "choice doesn't inflate it; repeated over 5 fresh sets the round totals vary by about 0.008 strokes. "
            "Small negative values are holes where aim doesn't matter. Made by results.py.")

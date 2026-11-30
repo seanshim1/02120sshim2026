@@ -103,10 +103,12 @@ tests in `tests/` (54 tests).
   makes wind effects uncertain by about 30% (a 10 mph crosswind moves a 150-yd shot 10–13 yd).
 - **The golfer knows the wind exactly**, and it blows the same at every height. Wind is not
   applied on par 4s and 5s yet.
-- **A fade, slice or draw off the tee is a steady curve** (from `flight.py`, tour driver launch
-  and spin at the golfer's carry): every drive finishes where a straight drive aimed that far
-  over would. So the golfer aims the other way by the curve (a mid amateur's 25° slice: 29 yd)
-  and scores the same; a real slice also loses distance, which is not modelled.
+- **A fade, slice or draw is a steady curve**, the same on every shot. Approach shots curve by
+  `flight.py`'s drift for each shot's ball speed; drives (which come from Broadie & Ko's
+  model, not the flight physics) finish where a straight drive aimed that far over would, using
+  `flight.py`'s curve for the tour driver at the golfer's carry. So the golfer aims the other
+  way by the curve (a mid amateur's 25° slice: 29 yd off the tee) and scores about the same;
+  a real slice also loses distance, which is not modelled.
 - The pin is in the middle of each green; oval greens are replaced by a circle of the same
   area. A few wide cart-path sections may show up as bunkers.
 - **Open question:** with the green size fitted to pros, simulated amateur greens-hit rates
@@ -121,8 +123,8 @@ Pick a hole (a 150-yd test hole with water, or any of the 18 South Park holes), 
 level, your usual miss (left/right or short/long), and how good you are out of bunkers.
 The left plot shows where your shots land at the aim you choose; the right plot shows the
 expected strokes for every aim, with the best one starred. On par 3s and the test hole you
-can add wind, a fade or draw, and South Park's thinner air. On par 4s and 5s you choose the
-tee shot (with your usual fade, slice or draw), or place your ball with the sliders to get the best aim for your next shot. The
+can add wind and South Park's thinner air; your usual fade, slice or draw works on every hole. On par 4s and 5s you choose the
+tee shot, or place your ball with the sliders to get the best aim for your next shot (beyond your reach, the app tells you to lay up and gives the lay-up value). The
 table at the bottom is the whole round: strokes saved on each hole by each skill level.
 
 ## Project map

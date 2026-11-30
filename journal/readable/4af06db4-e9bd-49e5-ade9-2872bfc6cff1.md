@@ -7722,3 +7722,155 @@ A real golfer's curve **varies**: some shots fade 5 yd, some slice 20. We only m
 **Round table:** I'd leave it straight on purpose. It answers "how much does strategy save?" for a typical golfer, and its caption already says "no wind, default miss shape". I'll add "no curve" to the caption.
 
 My recommendation is to add it to next shot so the app is consistent, then move on to the video. Should I go ahead?
+
+**Student:** yes. Make sure all the runs are accurate with thorough testing
+
+*Claude used Bash: `sed -n 15,36p optimize.py && grep -n "next_shot\|approach_sweep" tests/test_optimize.py app.py && se...`*
+
+**Claude:** I'll pass the tilt into the next-shot code the same way the par-3 code does, then test it from several directions.
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' o = open("optimize.py").read() reps = [ ('''def approach_sweep(ball, aims...`*
+
+**Claude:** Wired in. Before writing tests, here are the measurements I'll base them on: the off-centre equivalence, the curve direction, and the aim shift.
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, optimize, shots, sys sys.path.insert(0,'tests'); from test...`*
+
+*Claude used Bash: `cat >> tests/test_optimize.py <<'EOF' # Three balls exactly 150 yd from STRAIGHT_PAR4's pin: on the ...`*
+
+**Claude:** 58 pass. Passing isn't enough: a test should also **fail when the code is wrong**. I'll plant three bugs and confirm the new tests catch each one:
+
+*Claude used Bash: `cp optimize.py /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9...`*
+
+*Claude used Bash: `SP=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff...`*
+
+*Claude used Bash: `cat > /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6...`*
+
+**Claude:** The full sweep is slow (360 combinations) and now runs in the background. Meanwhile, here's the app itself, headless, in next-shot mode with a fade:
+
+*Claude used Bash: `cat > /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, course, optimize, shots h=course.load(10); s='Mid amateur ...`*
+
+*Claude used Bash: `sed -n 196,216p app.py`*
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' o = open("optimize.py").read() anchor = "def ball_lie(ball, hole):" helpe...`*
+
+**Claude:** Testing that the new "finish" point really is the centre of where the shots land, for both tee shots and next shots:
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, course, optimize, shots for n in (10,18,5): h=course.load(...`*
+
+*Claude used Bash: `cat >> tests/test_optimize.py <<'EOF' def test_curved_shots_finish_where_the_app_puts_the_next_ball(...`*
+
+*Claude used Bash: `sed -i '' 's/"Hit it: next shot from my aim point"/"Hit it: next shot from where it lands"/' /privat...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, course, optimize, shots h=course.load(10) for s in ('Mid a...`*
+
+*Claude used Bash: `cat /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cf...`*
+
+**Claude:** It's still running. Meanwhile, updating the docs for the next-shot curve:
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' r = open("README.md").read() old = '''- **A fade, slice or draw off the t...`*
+
+**Claude:** Docs updated. (`shots.py` is no longer in the list, so it looks like you already committed the tee-curve changes.) The all-holes sweep is still running in the background. I'll report its result and the full summary when it finishes.
+
+**Claude:** The sweep found a real gap. It checked **608 combinations** (every hole, every skill level, curves −30° to +30°). Tee shots never hit the ±90 edge, but 27 cases at **±30°** did:
+- **Long next shots** (3-wood or 5-wood from 200+ yd) on holes 3, 5, 7, 10, 11 and 17.
+- **Hole 13**, the longest par 3 (a 4-iron or 5-wood), for every skill level.
+
+A 30° slice with a fairway wood curves more than 60 yd, so the best aim is past the end of the slider. Rather than just making the range bigger everywhere (which slows every page), I'll **centre the range on the curve**: always ±60 yd around "aim off by the curve", and always including the flag so the "cost of aiming at the flag" still works. Measuring the biggest curves first:
+
+*Claude used Bash: `.venv/bin/python -c " import optimize, shots for d in (150,200,230,260,290): print(d, shots.club_for...`*
+
+**Claude:** The biggest is **85 yd** (a 3-wood from 290 yd at 30°), and 74 yd for hole 13 with a 30° slice plus a 15 mph crosswind. Making the change:
+
+*Claude used Bash: `sed -n 44,66p app.py && sed -n 160,182p app.py`*
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' a = open("app.py").read() reps = [ ('''AIMS = np.arange(-60, 61, 1.0) # w...`*
+
+**Claude:** One more spot: the par-3 picture has a fixed width of ±70 yd, so an aim of 100 yd left would be drawn off the plot. Widening the plot to include the aim marker:
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' a = open("app.py").read() reps = [ (''' xs = np.r_[hole["centreline"][:, ...`*
+
+*Claude used Bash: `cat > /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6...`*
+
+**Claude:** While that runs, one more headless run of the app, aimed at the cases that failed before (hole 13 with a 30° slice plus wind, and a long sliced next shot):
+
+*Claude used Bash: `cat > /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6...`*
+
+*Claude used Bash: `cat >> /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc...`*
+
+*Claude used Bash: `grep -n 'if lie == "sand" or d_pin < optimize.CHIP_LIMIT:' app.py && .venv/bin/python - <<'EOF' a = ...`*
+
+**Claude:** It works: from 327 yd the app says to lay up (4.62 strokes), and from 177 yd it gives the normal aim (1 yd left, 3.741). Running all tests and updating the docs:
+
+*Claude used Bash: `.venv/bin/python -m pytest tests/ -q 2>&1 | tail -1 && .venv/bin/python - <<'EOF' p = open("PLAN.md"...`*
+
+**Claude:** All 59 tests pass. The last check (every hole and skill level at −30°, 0° and +30° with the new aim ranges) is still running in the background. I'll report it when it finishes, but don't commit until then.
+
+*Claude used Bash: `cat /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cf...`*
+
+**Claude:** The fade/draw now works on every shot in the app, and the testing turned up three problems, all fixed. All 59 tests pass. The final check covered 369 sweeps (every hole, every skill level, curves of −30°, 0° and +30°), and no best aim sits at the edge of the slider.
+
+## What changed
+1. **Next shot now curves too.** It uses the same per-shot physics as the par 3s, so a fade bends right of the line from your ball to the pin.
+2. **The ball goes where the shot actually finishes.** "Next shot" and "Hit it" now move the ball to your aim point plus your curve, not to the aim point. With a slice those are 30–50 yd apart. The plot draws the average finish as a circle, with an arrow from the aim ✕.
+3. **The aim slider stretches with the curve.** A 30° slice with a 3-wood curves up to 85 yd, past the old ±60 yd slider. The slider now covers 45 yd either side of both the flag and "aim off by the curve" (for example, 152 yd left to 45 yd right).
+4. **An older bug: next-shot mode ignored reach.** From 327 yd on par-5 hole 3, a mid amateur was scored as if they could hit the green (4.10 strokes). The lay-up value from our own tee-shot lookahead is 4.62. Beyond reach, the app now says to lay up and shows 4.62.
+
+## How we know it's right
+| Check | Result |
+|---|---|
+| Next shot from 3 balls 150 yd out (on the line, 90 yd left, 90 yd right) vs the par-3 code, with no curve, a fade and a draw | equal (+1 stroke for the shot being played) to 15 decimals |
+| A fade lands right of the ball→pin line, a draw left | 10.46 yd vs the physics' 10.65 yd |
+| The "finish" circle is the centre of the landing spots | tee shots within 2.5 yd, next shots within 1 yd |
+| Three planted bugs (curve dropped, a direction flipped, a sign flipped) | each one fails a test |
+| Round table re-run with straight shots | byte-for-byte identical |
+| Headless app runs on hole 10, hole 13, hole 3 and the test hole | no errors |
+
+**Quiz:** test 1 compares a next shot from 90 yd off to the side with a par-3 shot. Why is it fair to say they're the *same problem*? (Hint: what does the scoring depend on near the green?)
+
+## Commit
+```
+git add app.py optimize.py tests/test_optimize.py README.md PLAN.md journal/
+git status
+git commit -m "your message"
+git push
+```
+Then reboot the app. After that, the video script is next. The deadline is tomorrow at 11:59 pm.
+
+**Student:** are the shots accurate distance wise?
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, optimize, shots dry={'pin':(0,150),'green_radius':14,'wate...`*
+
+**Claude:** Mostly yes. "Distance" means three different things here, and each one is accurate to a different degree.
+
+## 1. The average shot: yes, it reaches the target
+The code doesn't assume a fixed distance per club. For each shot it **chooses the ball speed that carries exactly to the target** (`speed_for_carry`). Measured just now:
+
+| Target | Tour pro | Low am | Mid am | High am |
+|---|---|---|---|---|
+| 100 yd | 99.8 | 99.6 | 99.3 | 98.6 |
+| 150 yd | 149.6 | 149.1 | 148.4 | 146.9 |
+| 200 yd | 199.6 | 198.9 | 198.1 | 196.1 |
+
+The average is up to 2% short for high amateurs. That's expected: a shot that starts off-line travels its distance at an angle, so it ends up a bit less far *down the line*. More scatter means a bit shorter.
+
+## 2. The physics: checked against real data
+- Tour driver carry: **275.3 vs Trackman 275 yd**
+- 5-iron to 7-iron: within 3 yd of Trackman
+- **8-iron, 9-iron and wedge: 4–7 yd too long.** This is the lift/drag table clamp we chose to keep. Because of point 1, it doesn't move where shots land on average. It only slightly changes **how much wind and curve** push the ball (about 30% uncertainty on wind).
+
+## 3. The distance spread: calibrated, but the shape is assumed
+- The **total** miss size matches Broadie's measured accuracy for each skill level.
+- How that miss splits between **long/short and left/right** is an assumption (a round pattern by default); no published data gives it.
+- Drives use Broadie's measured driving distances (with roll), checked against Broadie's par-4/5 scoring formula (within 0.2 strokes on all 14 holes).
+
+## What the model leaves out
+- **Elevation.** South Park has 66 m of relief, and uphill and downhill shots play shorter or longer. We treat every hole as flat. This is the **biggest real gap** in distance.
+- **Roll on approaches.** The ball stops where it lands. That's fine for greens, less so for shots that run up.
+- **Amateur accuracy beyond 150 yd** is stretched from data measured at 100–150 yd, and is too optimistic for pros at 220–240 yd (0.2–0.4 strokes).
+- **No distance loss from a slice.**
+
+The first two parts are covered by the README's checks table and limits. Elevation is a good point to mention in the video as "what I'd add next".
+
+**Quiz:** why does a 9-iron that flies 6 yd too far in our physics *not* make our golfer's shots land 6 yd past the pin?

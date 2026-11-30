@@ -159,6 +159,17 @@ def tee_sweep(aims, skill, hole, ratio=None, seed=1, bunker_skill=None, tilt_deg
     return clouds, means
 
 
+def approach_curve(distance, tilt_deg):
+    """Yards right (negative = left) that a shot of `distance` yards curves with this spin-axis
+    tilt, at its average ball speed: the drift_of_speed that approach_sweep uses, scaled the
+    same way (d / d_table). Used to show where a curved next shot finishes on average."""
+    if tilt_deg == 0:
+        return 0.0
+    d_table = round(distance)
+    _, drift_of_speed, base_speed = shots.conditions(d_table, tilt_deg)
+    return float(drift_of_speed(base_speed)) * distance / d_table
+
+
 def ball_lie(ball, hole):
     """Lie of a ball at (x, y) on a par 4: "green", "sand", "trees", "fairway" or "rough"."""
     p = np.array([ball], dtype=float)
@@ -172,14 +183,16 @@ def ball_lie(ball, hole):
     return "fairway" if scoring.inside(p, [hole["fairway"]])[0] else "rough"
 
 
-def approach_sweep(ball, aims, skill, hole, lie="fairway", ratio=None, seed=1, bunker_skill=None):
+def approach_sweep(ball, aims, skill, hole, lie="fairway", ratio=None, seed=1, bunker_skill=None, tilt_deg=0.0):
     """The next shot from a ball anywhere on the hole: landing spots (hole coordinates) and
     expected strokes to hole out (1 for this shot + the value of where it lands) for each aim
     in `aims` (yards right (+) / left (-) of the pin, across the line from the ball to the pin).
 
     The shot model works with the ball at (0, 0) and the pin straight ahead at (0, d); each
     landing spot (side, along) is then turned into hole coordinates with the unit vectors of
-    that line:  point = ball + side * right + along * forward."""
+    that line:  point = ball + side * right + along * forward.
+    tilt_deg: the golfer's steady fade (+) / draw (-), as in sweep: each shot curves right of
+    its start line by the flight.py drift for its ball speed (shots.conditions)."""
     ball = np.asarray(ball, dtype=float)
     to_pin = hole["pin"] - ball
     d = float(np.hypot(*to_pin))
@@ -187,11 +200,11 @@ def approach_sweep(ball, aims, skill, hole, lie="fairway", ratio=None, seed=1, b
     right = np.array([forward[1], -forward[0]])      # forward turned 90 degrees clockwise
     d_table = round(d)                               # calibrate/conditions are cached per whole yard
     dir_sd, speed_sd = shots.calibrate(skill, d_table, ratio, lie)
-    carry_of_speed, base_speed = shots.nine_iron(d_table)
+    carry_of_speed, drift_of_speed, base_speed = shots.conditions(d_table, tilt_deg)
     clouds, means = [], []
     for a in aims:
         local = shots.landing_points(a, d_table, dir_sd, speed_sd, np.random.default_rng(seed),
-                                     carry_of_speed, base_speed) * (d / d_table)
+                                     carry_of_speed, base_speed, drift_of_speed=drift_of_speed) * (d / d_table)
         p = ball + local[:, :1] * right + local[:, 1:] * forward
         clouds.append(p)
         means.append(1 + scoring.strokes_to_finish(p, hole, skill, bunker_skill).mean())

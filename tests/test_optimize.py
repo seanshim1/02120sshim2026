@@ -211,3 +211,63 @@ def test_no_tilt_leaves_drives_unchanged():
     a = shots.tee_points(5, "Mid amateur (84-97)", np.random.default_rng(1))
     b = shots.tee_points(5, "Mid amateur (84-97)", np.random.default_rng(1), curve=0.0)
     assert np.array_equal(a, b)
+
+
+# Three balls exactly 150 yd from STRAIGHT_PAR4's pin: on the centreline, and 90 yd to each side.
+BALLS_150 = [(0.0, 210.0), (-90.0, 240.0), (90.0, 240.0)]
+
+
+def test_next_shot_with_curve_equals_par3_code():
+    # Code check of the rotation and the curve together: from any ball 150 yd from the pin,
+    # with no hazards near the green, the next shot is the par-3 problem turned to face the
+    # pin. So approach_sweep must equal optimize.sweep on a 150-yd hole, plus exactly 1 (the
+    # stroke being played), for every aim, with no curve, a fade and a draw. Measured: equal
+    # to 1e-15.
+    dry = {"pin": (0, 150), "green_radius": 14, "water_x": np.inf}
+    aims = np.arange(-30, 31, 1.0)
+    for tilt in (0, 10, -20):
+        for name in ("Tour pro", "High amateur (97-120)"):
+            _, par3 = optimize.sweep(aims, name, dry, tilt_deg=tilt)
+            for ball in BALLS_150:
+                _, means = optimize.approach_sweep(ball, aims, name, STRAIGHT_PAR4, tilt_deg=tilt)
+                assert np.allclose(means, par3 + 1, atol=1e-9), (tilt, name, ball)
+
+
+def test_next_shot_fade_curves_right_of_the_ball_to_pin_line():
+    # Direction check: whichever way the ball faces the pin, a fade must land right of the
+    # ball-to-pin line and a draw left, by about the flight.py drift at the average ball speed
+    # (10.65 yd for 10 degrees at 150 yd; measured average 10.46: slower shots curve less).
+    _, drift_of_speed, base_speed = shots.conditions(150, 10)
+    drift = float(drift_of_speed(base_speed))
+    for tilt, sign in ((10, 1), (-10, -1)):
+        for ball in BALLS_150:
+            clouds, _ = optimize.approach_sweep(ball, np.array([0.0]), "Mid amateur (84-97)", STRAIGHT_PAR4,
+                                                tilt_deg=tilt)
+            rel = clouds[0].mean(axis=0) - ball
+            to_pin = STRAIGHT_PAR4["pin"] - np.array(ball)
+            sideways = (rel[0] * to_pin[1] - rel[1] * to_pin[0]) / np.hypot(*to_pin)   # + = right
+            assert abs(sideways - sign * drift) < 0.5, (tilt, ball, sideways, drift)
+
+
+def test_curved_shots_finish_where_the_app_puts_the_next_ball():
+    # The app moves the ball to where a shot finishes on average: the aim point moved by the
+    # curve (tee: tee_target(aim + drive_curve); next shot: approach_curve sideways). That
+    # point must be the centre of the simulated landing spots. Measured: tee within 2.5 yd
+    # (the same small shortfall as straight drives: direction scatter makes the average land
+    # a little short), next shot within 1 yd sideways.
+    import course
+    hole = course.load(10)                                   # the dogleg
+    for name in ("Tour pro", "High amateur (97-120)"):
+        for tilt in (0, 25, -25):
+            clouds, _ = optimize.tee_sweep(np.array([-10.0]), name, hole, tilt_deg=tilt)
+            finish = optimize.tee_target(-10 + shots.drive_curve(name, tilt), name, hole)
+            assert np.hypot(*(clouds[0].mean(axis=0) - finish)) < 3, (name, tilt)
+    assert optimize.approach_curve(150, 0) == 0.0
+    for tilt in (15, -15):
+        for ball in BALLS_150:
+            clouds, _ = optimize.approach_sweep(ball, np.array([5.0]), "Mid amateur (84-97)", STRAIGHT_PAR4,
+                                                tilt_deg=tilt)
+            to_pin = (STRAIGHT_PAR4["pin"] - np.array(ball)) / 150
+            right = np.array([to_pin[1], -to_pin[0]])
+            finish = STRAIGHT_PAR4["pin"] + (5 + optimize.approach_curve(150, tilt)) * right
+            assert abs((clouds[0].mean(axis=0) - finish) @ right) < 1, (tilt, ball)
