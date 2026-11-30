@@ -100,7 +100,7 @@ Goal: the smallest model that matches a published result, with tests.
 
 ### Phase 4: Results and extensions (Nov 21 – Dec 1; demo day + final app, code, README, video due Tue Dec 1)
 1. Main results:
-   - Strokes saved per hole and per round by skill group.
+   - Strokes saved per hole and per round by skill group. **Done (Nov 29): `results.py` → `results/round.csv`, shown in the app.** Best aim chosen with seed 1, its saving measured with fresh seed 2 (common random numbers for both aims) so selection luck doesn't inflate it. Strokes saved per round vs the greedy aim (flag / middle of fairway): pro 0.002 ± 0.006, low am 0.063 ± 0.008, mid 0.078 ± 0.005, high 0.065 ± 0.007 (mean ± sd over 5 fresh seeds): real for amateurs but tiny; almost all from hole 10 (0.04–0.07) and hole 7. Model scores (greedy aims): 63.2 / 72.8 / 79.9 / 90.8 (par 72, white tees). Low am is inside its group's 70–83 range; mid and high are ~5–10 below theirs (the known optimism on par 4s/5s).
    - The best aim offset against dispersion (does it grow in proportion, as the hypothesis says?).
    - The effects of fade/draw and wind.
 2. Sensitivity: how results change with the green-size assumption, with pro vs amateur scoring tables, and with the distance-error model.

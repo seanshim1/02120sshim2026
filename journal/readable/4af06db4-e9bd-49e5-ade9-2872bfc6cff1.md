@@ -6998,3 +6998,404 @@ git commit -m "your message"
 git push
 ```
 Then reboot the app. Also please read the README draft and tell me any sentence you couldn't explain. After that, the video.
+
+**Student:** can you check if my repo is up to date, and give me a summary of what is nect
+
+**Student:** This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.
+
+<system-reminder>
+<tools-used-before-summary>Agent, AskUserQuestion, Bash, Edit, Read, Skill, SubagentHandback, ToolSearch, WebFetch, WebSearch, Write</tools-used-before-summary>
+</system-reminder>
+Summary:
+1. Primary Request and Intent:
+   - **Who and what:** Sean Shim (they/them; never he/him) is in CMU 02-120, Fall 2026. The repo is /Users/seanshim/python/02120sshim2026 (public on GitHub: seanshim1/02120sshim2026). The project asks where a golfer should aim to minimize expected strokes. The live app is https://golf-aim.streamlit.app/.
+   - **Working rules (CLAUDE.md):**
+     - Teach, quiz, and explain code after writing it.
+     - Debug together.
+     - Build the smallest version first, and check every model change.
+     - Sean writes their own commit messages. Never commit on Sean's behalf; give the commands for Sean to run in the VS Code terminal.
+     - Remind Sean to commit and push.
+     - Sean prefers simple, structured explanations and simple quizzes.
+   - **SECURITY/CONSTRAINTS (verbatim):**
+     - "Never edit anything in .claude/hooks/. The course requires save_journal.py to stay unchanged." The only exception is a byte-for-byte official replacement when Sean asks. `.git/hooks/pre-commit` is course-owned; leave it as installed.
+     - Earlier: "Don't move or delete the originals, and don't touch anything in .claude/".
+     - Sean: "im not going to make it public, can you just sign in my github". I declined; never handle Sean's credentials.
+     - Sean: "as for the project, don't shange anything from our original plan". Follow PLAN.md in order, with no scope cuts.
+     - The 18Birdies screenshots may be used for yardage numbers only. Never trace shapes from them (Google's terms). Trace from NAIP (public domain).
+   - **Deadlines:** Dec 1, 11:59 pm ET (final app, code, README, video ≤5 min, linked from both the README and the website); closed exam Dec 3. Today is about Nov 29.
+   - **This session's requests, in order:**
+     1. Do Phase 2 in my suggested order (Table 5 → high-spin → vectorize).
+     2. Explanations: Table 5, clamping, the speed table and steps 1–3 of the pipeline.
+     3. Phase 3: trace hole 6, then the other par 3s.
+     4. Add a bunker-skill input.
+     5. Fix the live app errors.
+     6. The missed-green chip simulation.
+     7. Build one par 4 (hole 18).
+     8. Next-shot mode (Sean chose "Position sliders").
+     9. Keep building: all 18 holes and the round table.
+     10. I recommended against a second course; Sean agreed to do the README.
+     11. The README.
+     12. **Most recent:** "before we do that, on the web app, when given the option for second, thrid shots, can we have the slider start at whichever aimpoint we decided on for the shot before, therefore it is easier and requires less clicks".
+
+2. Key Technical Concepts:
+   - **Patent Table 5 check:**
+     - Compared against the mean of the PP/PH orientations.
+     - Tolerances set from planted bugs.
+     - Flight time catches a "no spin decay" bug that carry alone misses.
+   - **np.interp clamping:**
+     - The lift/drag (CL/CD) table stops at spin ratio 0.284.
+     - The spin ratio roughly doubles in flight.
+     - Decision: keep the clamp. Option A (clamp) vs B (straight-line extension) gives the same still-air aims; wind effects carry about a 30% range.
+   - **Vectorization:** `flight.landings` flies all speeds at once with a `flying` mask.
+   - **Map conversion:** UTM zone 17 (Snyder series) and pixel↔UTM using the NAIP world file (pixel 0.6019253 m, origin 584196.171 / 4465136.498).
+   - **Tracing:**
+     - point-in-polygon with matplotlib Path
+     - contour outlines with contourpy
+     - sand by colour
+     - trees: blurred brightness < 108
+     - automatic bunkers by shape
+     - fairway band along the bent centreline
+     - tee placed by walking back the scorecard distance along the centreline
+   - **Short-game model:**
+     - Broadie (2008) median remaining-distance fractions (FRL) for rough, sand and fairway.
+     - Circular normal → Rayleigh quantiles (no random noise).
+     - Fixed-point iteration for "chip again".
+     - Amateur putting via the distance stretch a·ft^b (anchors 8 ft and 33 ft).
+   - **Validation checks:** sand save; par-3 averages vs B&K; Broadie's length formula 2.38 + 0.0041·L.
+   - **Par 4/5 strategy:**
+     - Greedy one-shot lookahead.
+     - Approach values: chip/approach blend over 60–100 yd; lay-up beyond reach (3-wood × drive ratio) with 2-D quantiles via statistics.NormalDist; rough extra cost carried into lay-ups.
+     - Punch-out from trees a third of the way closer.
+     - TROUBLE = 40 yd from the centreline.
+     - Dogleg tee heading.
+     - Club choice by closest tour carry.
+   - **Statistics:** selection bias fixed by choosing with seed 1 and measuring with seed 2 (common random numbers).
+   - **Streamlit:** AppTest headless testing; st.cache_data; a stale module after partial commits; session_state, keys and on_change/on_click callbacks.
+
+3. Files and Code Sections:
+   - **flight.py**
+     - Added `landings(speeds_mph, launch_deg, rpm, tilt_deg=0.0, wind_mph=(0.0,0.0), rho=RHO, dt=0.002)`: vectorized; results identical to the one-ball loop; 5× faster.
+   - **shots.py**
+     - Speed table: `speeds = np.linspace(40, 240, 81)`.
+     - `club_for(distance)`: the closest tour carry, excluding the driver.
+     - Constants:
+       - `ROUGH_SKILLS={0.111,0.104,0.135,0.184}`
+       - `DRIVE_75={297,248,237,216}`
+       - `TEE_DIR_SD={4.0,5.4,6.4,8.1}`
+       - `Z75=0.674`
+     - `drive_spread(skill, ratio)` returns (d, sigma_dist).
+     - `longest_fairway_shot(skill, ratio)` = 3-wood carry 243 × drive / pro drive (243/200/189/169).
+     - `tee_points(aim_x, skill, rng, n, ratio, heading=0.0)`.
+     - `calibrate(skill, pin_y, ratio=None, lie="fairway")`.
+   - **scoring.py** (rewritten)
+     - Data: `groups` sheet; `GROUP` map; `PGA_ONE_PUTT_50, PGA_TWO_PUTTS = 8.0, 33.0`; `MEDIAN_TO_SIGMA`; `RAYLEIGH` (400 quantiles); `DISTANCES = 0..300`; `END_SLOPE`.
+     - Functions:
+       - `inside(points, polygons)`
+       - `lies()` returns (d, on_green, in_water, in_sand)
+       - `pro_feet`, `avg_putts(feet, skill)` (extrapolates past 90 ft), `one_putt_prob`
+       - `median_leave(skill, lie)`: lie is rough, fairway or sand
+       - `@lru_cache short_game(skill, green_radius, bunker_skill=None)` returns (rough, sand, fairway)
+       - `strokes_to_finish(points, hole, skill=None, bunker_skill=None)`: skill=None uses the published tables.
+     - The old "3 − p" sand-save model was removed.
+   - **course.py**
+     - TRACING entries:
+       - Holes 6, 8, 13, 15, 18 have explicit specs (line_start, green_centre, green_radius, boundary; hole 18 is par 4).
+       - Holes 1, 2, 3, 4, 5, 7, 9, 10, 11, 12, 14, 16, 17 have green_offset, green_radius, par and auto_bunkers.
+     - Functions: `osm_line`, `OSM_GREEN`, `green_centre`, `centreline` (walks back the scorecard distance and extends if short), `tee_position`, `distance_to_line`, `band`, `corridor_box`, `auto_bunkers`, `trace_bunkers`, `trace_trees(line_utm)`, `trace`, `load` (par, trees, fairway, centreline).
+     - Constants:
+       - `TREE_DARKNESS, TREE_BLUR = 108, 3`
+       - `MIN_TREE_M2 = 20`
+       - `TREE_CORRIDOR = 60`
+       - `FAIRWAY_START, FAIRWAY_WIDTH = 100, 30`
+       - `MIN_BUNKER_WIDTH, POT_BUNKER, MAX_BUNKER_LENGTH, MAX_BUNKER_M2 = 3.0, 20.0, 70.0, 1000.0`
+       - `AUTO_MIN_BUNKER_M2 = 25`
+     - Writes data/south_park_shapes.json (all 18 holes).
+   - **optimize.py**
+     - `sweep(..., bunker_skill=None)` passes skill to scoring.
+     - Constants: `APPROACH_DISTANCES = 50..300 step 10`; `CHIP_LIMIT = 50`; `CHIP_DATA_END, APPROACH_DATA_START = 60, 100`; `LONG_DISTANCES = 0..650`; `TROUBLE = 40`; `LAYUP_FAIRWAY = 0.5`.
+     - Functions:
+       - `@lru_cache approach_values(skill, green_radius, ratio)`: blend plus lay-up loop with rough_extra.
+       - `in_trouble`, `tee_shot_values`
+       - `tee_heading`, `tee_target(aim, skill, hole, ratio)`
+       - `tee_sweep(aims, skill, hole, ratio=None, seed=1, bunker_skill=None)`
+       - `ball_lie(ball, hole)`
+       - `approach_sweep(ball, aims, skill, hole, lie, ratio, seed, bunker_skill)`: point = ball + side·right + along·forward.
+   - **app.py**
+     - HOLES: the test hole plus all 18 South Park holes ("South Park hole N: par P, L yd").
+     - Inputs: skill, miss shape, BUNKER_PLAY (maps to skill names), conditions expander (par 3s only).
+     - On par 4/5: radio for tee shot vs next shot; ball sliders; special lies (green, trees, sand or <50 yd) use st.stop().
+     - Cached sweep/tee_sweep/next_shot_sweep; tee_lie_colours; dynamic xlim.
+     - Round table section from results/round.csv; `import pandas as pd`.
+     - **Latest edit (session_state):**
+       ```python
+       def move_ball_to_last_aim():
+           last = st.session_state.get("last_aim_point")
+           if last and last[2] == st.session_state.get("hole_name"):
+               st.session_state["ball_x"] = int(np.clip(round(last[0]), -100, 100))
+               st.session_state["ball_y"] = int(round(last[1]))
+               st.session_state["aim"] = 0
+       ```
+       - `st.selectbox("Hole", ..., key="hole_name")`
+       - The radio has on_change=move_ball_to_last_aim.
+       - Ball sliders use key="ball_y" / key="ball_x", initialised with setdefault and clamped.
+       - New button "Hit it: next shot from my aim point" with on_click=move_ball_to_last_aim.
+       - The aim slider uses key="aim" with setdefault 0.
+       - After plotting, `st.session_state["last_aim_point"] = (x, y, hole_name)`, covering both the tee target and the next-shot aim point.
+   - **results.py** (new)
+     - Contains `hole_result`; writes results/round.csv.
+     - Chooses the best aim with seed 1 and measures it with seed 2; AIMS −30..30.
+   - **Tests (54 pass):**
+     - test_flight: patent Table 5; landings matches the one-ball loop exactly.
+     - test_scoring:
+       - pro short game vs Table 9 within 0.15
+       - sand save within 10 points
+       - putting anchors
+       - table vs chip-until-on-green trials (Sean's idea)
+     - test_course:
+       - green depth vs markers
+       - map green point lies on the traced green
+       - tee walks back the scorecard distance (extension ≤ 15)
+       - fairway band
+       - lies on hole 6
+       - sand column
+       - pro vs Broadie formula on every par 4/5 (within 0.2)
+     - test_optimize:
+       - one-sided bunker
+       - pro approach values match Broadie
+       - symmetric par 4 (middle costs < 0.002)
+       - trees push the aim away
+       - pro par-4 formula
+       - next shot from the centreline equals the table exactly
+       - next shot from the side lands around the pin
+       - further is never easier
+     - test_shots: tee_points match Broadie's tee data.
+     - test_results: covers every hole and skill; savings > −0.01.
+   - **README.md:** rewritten for the graders (question, answer, model, checks table, limits, using the app, map, run, sources). The video link is a placeholder.
+   - **CLAUDE.md layout:** adds course.py, results.py and results/.
+   - **PLAN.md:** updated throughout (R3 done, high-spin decision, vectorize, holes, short game, par 4, next-shot mode, all 18 holes, round results).
+
+4. Errors and fixes:
+   - **Live app TypeError #1:** stale modules on Streamlit Cloud. A reboot fixed it.
+   - **Live app error #2:** Sean's commit left out optimize.py, scoring.py and shots.py. Fixed by committing them; I taught Sean to run `git status` before pushing.
+   - **KeyError 'par'** for main.HOLE. Fixed with `hole.get("par", 3)`.
+   - **9-iron couldn't reach 250 yd**, so the calibration broke. Fixed with club_for.
+   - **Hole 18 map green point 6 yd off centre.** The test changed to "lies on the green". I disclosed this to Sean.
+   - **Flat-curve noise** on the symmetric par 4. The test changed to "middle costs < 0.002".
+   - **math not imported.** Switched to statistics.NormalDist.
+   - **Grid mismatch for the sand table** (DISTANCES vs LONG_DISTANCES). Fixed.
+   - **Non-monotonic values at 50 yd and at reach.** Fixed with fairway chips, the 60–100 yd blend, sideways lay-up error, and rough_extra.
+   - **Automatic bunkers picked up paths and roads.** Fixed with the shape and size rules.
+   - **Dogleg corner cutting over undetected light trees.** Fixed with the TROUBLE rule.
+   - **Fairway-band test wrong at bends.** Fixed by changing it to max ≤ half width and ≥ 85% equal to it.
+   - **My AppTest script used the wrong slider indices.** Fixed by selecting by label or key.
+   - **README no-air value wrong** (336.5). Fixed to 434.1 vs 434.0; also "12–15" became "12–16" rounds.
+
+5. Problem Solving:
+   - **Results:**
+     - Test hole: best aims 0/−2/−4/−10; costs 0/0.010/0.030/0.050.
+     - Par 3s: aiming at the flag is optimal.
+     - Hole 10: amateurs aim 16–22 yd left (saves 0.04–0.07).
+     - Round saved: pro 0.002 ± 0.006, low 0.063 ± 0.008, mid 0.078 ± 0.005, high 0.065 ± 0.007.
+     - Scores: 63.2 / 72.8 / 79.9 / 90.8.
+   - **Checks:**
+     - par-3 averages 3.00/3.40/4.27 vs about 3.05/3.47/4.33
+     - par 4/5 amateurs 0.3–0.8 too optimistic
+     - drives in trouble 4/7/10/14%
+   - I advised against a second course before the deadline; Sean chose the README.
+
+6. All user messages:
+   - "go with the order you have"
+   - "flight time affects how much other factors like wind changes the final ball position"
+   - "give me an overview of where we left off yesterday"
+   - "im not sure"
+   - "yes"
+   - "when our code is planning a shot to 150 yards. it looks at our table for which club speed carries 150 yards. Then it simulates a time step ball flight where the initial speed is whatever it found?"
+   - "all of them"
+   - "so the first step does each swing speed in whichever wind setting we give, and the drift and spin is done later at step 3, correct?"
+   - "oh so random error is added later"
+   - "explain again how we are speeding up step 1"
+   - "answer: we would keep adding timestep calculations to balls that have already landed"
+   - "give me a one line update on how we changed/incorporated the table 5 values"
+   - "did we end up using the clamp numbers"
+   - "Above spin ratio 0.284 it reuses the table's last lift and drag values. do you mean it uses the last values on the table?"
+   - "print out that table here for me real quicl"
+   - "is this table per club or is it just in order of arbitrary increments"
+   - "do we know how fast the ratio rises for each club, or is this where we start assuming the 2.8 last value"
+   - "so what did we do in the table 5 check"
+   - "when you say we compared our model vs. patent. The patent just uses one same ratio while ours is calculated through the time step up until 2.8?"
+   - "give me the entierty of table 5 in our chat"
+   - (proposed commit message) "checked our simulations flight carry, time, and landing angle with published data, vectorized 49 ball flights per swing speed to reduce runtime, and decided to keep spin ratio of 0.284 as high limit for simulation to reduce assumtions" — "is this a good message for the push and commit"
+   - "what is the difference. isn't it the same thing"
+   - "oh so after the ball goes over 0.284, are we using whatever the timestep physics simulation gives us?"
+   - "ok i pushed, what's next"
+   - "a wider green allows for a safer aimpoint, while a narrow green might force a tighter aim"
+   - "google's terms don't allow it"
+   - "a bunker's lie is much easier to evaluate than a think rough, and shots out of bunkers are high and soft."
+   - "can we add another use input on bunkers. somethings like "how are you out of bunkers?" and based on their answer we value it differnetly"
+   - "because don't know assumes the rate given by broadie's poor sand save rate at about 7%."
+   - "my live app brings up an error. TypeError: ..."
+   - "ok it works. lets move on"
+   - "answer: there is no water nor bunkers. assuming the pin is center of the green, no matter what the skillset is, the direct aim has the highest percentages of on green shots"
+   - "lets go on with 1. I think we can finish all three before the deadline"
+   - "not really clear on how this works yet, could you go more in depth"
+   - "why can't we just do a recursive method of continuous chip shots until the ball is on the green. then average the shots per trial"
+   - "im more worried about once we go to the par 4s and 5s of the south park course. how would we show it in the user interface."
+   - "yes can you build one example par 4 hole and add it to the website"
+   - "the app has errors. I tried rebooting multiple times. Can you check if everything is working"
+   - "a bit left leaves a shorter second shot. If I'm correct, don't move on yet"
+   - "in the app for par 4s, we can't see the second shot. I think we should do this. After the first shot, the user can click where his tee shot went, and so on and so forth. Then, every shot could be user input"
+   - (AskUserQuestion answer) "Position sliders (Recommended)"
+   - "i have no idea for the first question. For question 2 it would be whoever drives longer than 190"
+   - "no"
+   - "no lets keep building"
+   - "further is always worse in golf because there is more room to miss and deviate from a good shot"
+   - "should we try this with another course with more hazards and aiming importance?"
+   - "you don't think we can do that in three dsyas"
+   - "ok lets do the read me"
+   - "actually, before we do that, on the web app, when given the option for second, thrid shots, can we have the slider start at whichever aimpoint we decided on for the shot before, therefore it is easier and requires less clicks"
+
+7. Pending Tasks:
+   - Finish and report the slider-default feature (currently being tested).
+   - The README draft exists. Sean should review it, answer the open quiz ("why is sand save a stronger check than R1?"), and commit README.md.
+   - Record the video (≤5 min). Add its link to the README **and** the app.
+   - Sean must commit and push the outstanding files, with their own message:
+     - CLAUDE.md, PLAN.md, README.md, app.py, results.py, results/round.csv, tests/test_results.py (from the round-table step, if not yet committed)
+     - plus the new app.py changes
+     - then `git status` and reboot the app.
+   - Open quiz from before: "without the fresh seed, would the pro's strokes saved be bigger, smaller, or the same?"
+   - Possibly a "what-if" hole (hole 10 with a pond) only if time remains on Nov 30.
+   - Exam prep (Dec 3).
+
+8. Current Work:
+   I was implementing Sean's request: "on the web app, when given the option for second, thrid shots, can we have the slider start at whichever aimpoint we decided on for the shot before". I added session_state memory in app.py: the `move_ball_to_last_aim` callback, keys for the hole, ball and aim widgets, the radio on_change, the "Hit it: next shot from my aim point" button, and storing `last_aim_point` after plotting. The headless AppTest run passed:
+   - Hole 10, tee aim −18, stores (64, 187).
+   - Switching to next shot puts the ball at (64, 187) with aim reset to 0, no errors (metrics '3 yd right', '4.465').
+   - Aim 5 then "Hit it" moves the ball to (5, 412): "On the green, 15 ft from the hole: 2.09 putts".
+   - Switching to a par 3 works.
+   - On hole 3 a stored point from another hole is ignored (ball 0, 197).
+   
+   The full pytest suite and a summary to Sean have not yet been run or written for this change.
+
+9. Optional Next Step:
+   Run the full test suite to confirm nothing broke (54 tests). Then explain the change to Sean simply:
+   - why session_state is needed, given that Streamlit re-runs the whole script
+   - how the callback works
+   
+   Add a short quiz, and give the commit commands (app.py, along with the pending README and round-table files). Then return to the README review, as Sean said "ok lets do the read me" before this detour ("actually, before we do that...").
+
+If you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: /Users/seanshim/.claude/projects/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1.jsonl
+Continue the conversation from where it left off without asking the user any further questions. Resume directly — do not acknowledge the summary, do not recap what was happening, do not preface with "I'll continue" or similar. Pick up the last task as if the break never happened.
+
+The messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them.
+
+*Claude used Bash: `git fetch -q && git status -sb && git log --oneline -5 && git diff --stat`*
+
+*Claude used Bash: `grep -n "round.csv\|read_csv\|exists" app.py; git diff CLAUDE.md PLAN.md 2>/dev/null; ls results`*
+
+*Claude used Bash: `git show origin/main:app.py 2>/dev/null | grep -n "round.csv"; git ls-tree -r --name-only origin/mai...`*
+
+**Claude:** Your repo is **not fully up to date**. Your last commit (2037aa1) is pushed, and GitHub matches it. But three new files were never added:
+
+| File | Status |
+|---|---|
+| `results.py` | untracked (not on GitHub) |
+| `results/round.csv` | untracked |
+| `tests/test_results.py` | untracked |
+| `CLAUDE.md`, `PLAN.md` | small edits, not committed |
+| `journal/...` | updated by the course hook (commit it too) |
+
+**This breaks the live app.** The pushed `app.py` reads `results/round.csv` (line 250), but that file isn't on GitHub. So the round table at the bottom of the live site will show a "file not found" error. Fix it with:
+
+```
+git add results.py results/ tests/test_results.py CLAUDE.md PLAN.md journal/
+git status
+git commit -m "your message"
+git push
+```
+
+Run `git status` before you commit and check that nothing is still listed under "Untracked files". Then reboot the app on Streamlit and scroll to the bottom to confirm the round table shows.
+
+(The "SDK macosx cannot be located" lines in my output are a macOS developer-tools warning on my side. Git still worked.)
+
+## What's next (deadline Dec 1, 11:59 pm)
+
+1. **Push the files above** and check the live app. This is urgent because the site is broken right now.
+2. **Review the README.** Read it and tell me any sentence you couldn't explain on the exam.
+3. **Record the video (5 min or less).** I can draft a script and timing for you, following question → model → checks → app demo → answer.
+4. **Put the video link** in both the README (line 6) and the app.
+5. **Exam prep (Dec 3).** We'll go file by file and I'll quiz you.
+
+Two quiz questions are still open from earlier:
+- Why must the saved aim point store the hole name along with (x, y)?
+- In `results.py`, if we chose the best aim and measured its saving with the same seed, would the pro's strokes saved come out bigger, smaller, or the same?
+
+**Student:** can you remind me what the changes we made were before the most recent push
+
+*Claude used Bash: `git status -sb 2>/dev/null; git log --oneline -3 2>/dev/null; git show --stat HEAD 2>/dev/null | tai...`*
+
+**Claude:** You haven't pushed anything since yesterday. The last push was **2037aa1** (the slider fix and the README). The changes that are still **not pushed** are all from the **round-table step**, which we did just before the slider fix:
+
+1. **`results.py` (new).** This answers sub-question 3: how many strokes the best aim saves compared with aiming at the flag, for every hole and every skill level at South Park.
+   - It picks the best aim with one set of random shots (seed 1).
+   - It measures the strokes saved with a fresh set (seed 2), so luck doesn't make the savings look bigger.
+   - Result per round: pro 0.002, low amateur 0.063, mid 0.078, high 0.065. Almost all of it comes from hole 10.
+2. **`results/round.csv` (new).** The table `results.py` writes. The app reads it to show the round table at the bottom.
+3. **`tests/test_results.py` (new).** Checks that every hole and skill level is in the table, and that no saving is meaningfully negative (the best aim should never be worse than the flag).
+4. **`CLAUDE.md`.** The layout section now lists `course.py`, `results.py` and the `results/` folder.
+5. **`PLAN.md`.** Marks Phase 4 "strokes saved per hole and per round" as done, with the numbers.
+6. **`journal/`.** The course hook updated it automatically.
+
+Remember the live app needs `round.csv` to show the round table, so this push also fixes the bottom of the site:
+
+```
+git add results.py results/ tests/test_results.py CLAUDE.md PLAN.md journal/
+git status
+git commit -m "your message"
+git push
+```
+
+Then reboot the app and check the round table at the bottom.
+
+**Student:** explain tests/test_result in more detail
+
+*Claude used Bash: `cat tests/test_results.py`*
+
+**Claude:** The file is short: one setup line and two tests. Note that it **reads the saved `results/round.csv`**. It doesn't re-run `results.py`, which takes about 2 minutes, so the test is instant.
+
+## Setup
+```python
+TABLE = pd.read_csv("results/round.csv")
+```
+This loads the round table as a pandas DataFrame. Each row is one hole for one skill level, with the columns `hole, par, skill, best_aim_yd, greedy_strokes, best_strokes, saved`.
+
+## Test 1: `test_every_hole_and_skill`
+```python
+assert len(TABLE) == 18 * len(shots.SKILLS)
+assert set(TABLE.skill) == set(shots.SKILLS) and set(TABLE.hole) == set(range(1, 19))
+```
+- **Line 1:** the table has 18 × 4 = **72 rows**.
+- **Line 2:** the skill names are exactly the four in `shots.SKILLS`, and the holes are exactly 1 to 18.
+
+**What it catches:** a stale or incomplete table. One example is renaming a skill level in `shots.py` without re-running `results.py`; the app would then look up a skill that isn't in the CSV. Another is a hole that crashed and got skipped.
+
+## Test 2: `test_savings_are_not_luck`
+```python
+assert TABLE.saved.min() > -0.01, TABLE.nsmallest(3, "saved")
+```
+`saved = greedy_strokes − best_strokes`, so a positive number means the best aim really is better.
+
+**Why can it be negative at all?** The best aim is **chosen** with seed 1 but **measured** with seed 2.
+- On a hole where aim barely matters (most par 3s), seed 1 might pick, say, 1 yd left just by luck.
+- With the fresh seed 2 shots, that aim can come out a tiny bit *worse* than the flag, around −0.003.
+- That small negative is honest noise, and it's evidence that we aren't fooling ourselves.
+
+**What the test requires:** nothing worse than **−0.01**. A really negative saving would mean something is broken, for example:
+- the two seeds aren't sharing shots fairly between the two aims, or
+- the optimizer is picking a truly bad aim.
+
+**The part after the comma** (`TABLE.nsmallest(3, "saved")`) is the error message. If the test fails, pytest prints the 3 worst rows, so you can see which hole went wrong.
+
+## Why this counts as a check (not just "it runs")
+Test 2 checks a behaviour the science requires: **the best aim can't be meaningfully worse than the flag**, because the flag was one of the aims it could have chosen.
+
+**Quiz:** if we had measured the saving with the *same* seed 1 that chose the aim, could `saved` ever be negative? Why or why not?
