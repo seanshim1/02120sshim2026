@@ -26,7 +26,9 @@ strokes, and **how much does aiming straight at the flag cost them?**
   amateur 0.05 strokes on that one shot.
 - **Wind and curve shift the aim by the drift.** On a hole without hazards, a 10 mph
   crosswind (about 10 yd of drift on a 150-yd shot) or a 10° fade moves the best aim about
-  10 yd the other way, for every skill level.
+  10 yd the other way, for every skill level. Off the tee a slice curves a drive 20–55 yd, so
+  on the dogleg 10th a mid amateur who slices should aim 51 yd left (straight hitter: 22 yd);
+  aiming down the middle would cost them 0.3 strokes.
 - **At South Park, strategy is worth almost nothing.** The best aim saves amateurs
   0.06–0.08 strokes per round (about one stroke every 12–16 rounds) and saves a tour pro
   nothing measurable (0.002 ± 0.006). Almost all of it comes from one hole, the dogleg 10th,
@@ -101,6 +103,10 @@ tests in `tests/` (54 tests).
   makes wind effects uncertain by about 30% (a 10 mph crosswind moves a 150-yd shot 10–13 yd).
 - **The golfer knows the wind exactly**, and it blows the same at every height. Wind is not
   applied on par 4s and 5s yet.
+- **A fade, slice or draw off the tee is a steady curve** (from `flight.py`, tour driver launch
+  and spin at the golfer's carry): every drive finishes where a straight drive aimed that far
+  over would. So the golfer aims the other way by the curve (a mid amateur's 25° slice: 29 yd)
+  and scores the same; a real slice also loses distance, which is not modelled.
 - The pin is in the middle of each green; oval greens are replaced by a circle of the same
   area. A few wide cart-path sections may show up as bunkers.
 - **Open question:** with the green size fitted to pros, simulated amateur greens-hit rates
@@ -116,7 +122,7 @@ level, your usual miss (left/right or short/long), and how good you are out of b
 The left plot shows where your shots land at the aim you choose; the right plot shows the
 expected strokes for every aim, with the best one starred. On par 3s and the test hole you
 can add wind, a fade or draw, and South Park's thinner air. On par 4s and 5s you choose the
-tee shot, or place your ball with the sliders to get the best aim for your next shot. The
+tee shot (with your usual fade, slice or draw), or place your ball with the sliders to get the best aim for your next shot. The
 table at the bottom is the whole round: strokes saved on each hole by each skill level.
 
 ## Project map

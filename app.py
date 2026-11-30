@@ -23,7 +23,8 @@ import plots
 import scoring
 import shots
 
-AIMS = np.arange(-30, 31, 1.0)                       # wider than main.AIMS: wind and curve move the best aim
+AIMS = np.arange(-60, 61, 1.0)                       # wider than main.AIMS: wind and curve move the best aim
+TEE_AIMS = np.arange(-90, 91, 1.0)                   # a slice curves a drive 20-55 yd (shots.drive_curve), on top of a dogleg's aim
 AIRS = {"Standard (sea level, 15 °C)": flight.RHO,
         # Median daytime air density at South Park, Apr-Oct 2021-2025, from the Open-Meteo
         # data via flight.air_density (see PLAN.md, Phase 2).
@@ -52,9 +53,9 @@ def sweep(hole_name, name, ratio, cross, head, tilt, rho, bunker_skill):
 
 
 @st.cache_data
-def tee_sweep(hole_name, name, ratio, bunker_skill):
-    """optimize.tee_sweep (par 4: tee aims, whole-hole strokes), remembered like sweep."""
-    return optimize.tee_sweep(AIMS, name, HOLES[hole_name], ratio, bunker_skill=bunker_skill)
+def tee_sweep(hole_name, name, ratio, bunker_skill, tilt):
+    """optimize.tee_sweep (par 4: tee aims, whole-hole strokes, steady fade/draw), remembered like sweep."""
+    return optimize.tee_sweep(TEE_AIMS, name, HOLES[hole_name], ratio, bunker_skill=bunker_skill, tilt_deg=tilt)
 
 
 @st.cache_data
@@ -113,19 +114,21 @@ bunker = right.selectbox("How are you out of bunkers?", list(BUNKER_PLAY),
                               "greenside bunker. Tour pros: about half the time.")
 bunker_skill = BUNKER_PLAY[bunker]
 par4 = hole.get("par", 3) > 3
-with st.expander("Conditions: wind, shot curve, air (par 3s and the test hole only)", expanded=not par4):
+with st.expander("Conditions: wind, shot curve, air", expanded=True):
     w1, w2, w3, w4 = st.columns(4)
     cross = w1.slider("Crosswind (mph)", -15, 15, 0,
                       help="Positive blows left to right, toward the water.")
     head = w2.slider("Into / with the wind (mph)", -15, 15, 0,
                      help="Negative is a headwind, positive a tailwind. You allow for it in distance "
                           "(more club into the wind), so it changes how far shots scatter, not where you aim.")
-    tilt = w3.slider("Shot curve: draw (-) / fade (+)", -15, 15, 0,
-                     help="Spin-axis tilt in degrees. 10 degrees curves a 150-yd 9-iron about 10 yd.")
+    tilt = w3.slider("Shot curve: draw/hook (-) / fade/slice (+)", -30, 30, 0,
+                     help="Your usual spin-axis tilt in degrees. 10 degrees curves a 150-yd 9-iron about 10 yd "
+                          "and a drive 10-19 yd; 20-30 degrees is a slice (drives curve 20-55 yd).")
     rho = AIRS[w4.radio("Air", list(AIRS))]
 next_shot, ball = False, None
 if par4:
-    st.info("Wind, curve and air are not applied on par 4s yet; on this hole they are ignored.")
+    st.info("On par 4s and 5s only the shot curve is used, for the tee shot (a steady fade or slice "
+            "bends every drive the same way). Wind and air are not applied here yet.")
     next_shot = st.radio("Which shot?", ["Tee shot", "Next shot, from where my ball is"], horizontal=True,
                          on_change=move_ball_to_last_aim,
                          help="Switching to the next shot starts your ball where you aimed the tee shot.") != "Tee shot"
@@ -161,21 +164,24 @@ if next_shot:
         st.stop()
     st.write(f"Your ball is in the **{lie}**, {d_pin:.0f} yd from the pin.")
     clouds, means = next_shot_sweep(hole_name, name, shots.SHAPES[shape], bunker_skill, ball, lie)
+    aims = AIMS
     target, middle_label, score_label = "aim", "aiming at the flag", "Strokes to hole out from here"
 elif par4:
-    clouds, means = tee_sweep(hole_name, name, shots.SHAPES[shape], bunker_skill)
+    clouds, means = tee_sweep(hole_name, name, shots.SHAPES[shape], bunker_skill, tilt)
+    aims = TEE_AIMS
     target, middle_label, score_label = "tee aim", "aiming down the middle", "Strokes for the hole"
 else:
     clouds, means = sweep(hole_name, name, shots.SHAPES[shape], cross, head, tilt, rho, bunker_skill)
+    aims = AIMS
     target, middle_label, score_label = "aim", "aiming at the flag", "Strokes at your aim"
 best = means.argmin()
-flag = means[AIMS == 0][0]
-st.session_state.setdefault("aim", 0)
-aim = st.slider(f"Your {target} (yards; negative = left, positive = right)", int(AIMS[0]), int(AIMS[-1]), key="aim")
-k = int(np.where(AIMS == aim)[0][0])
+flag = means[aims == 0][0]
+st.session_state["aim"] = int(np.clip(st.session_state.get("aim", 0), aims[0], aims[-1]))
+aim = st.slider(f"Your {target} (yards; negative = left, positive = right)", int(aims[0]), int(aims[-1]), key="aim")
+k = int(np.where(aims == aim)[0][0])
 
 c1, c2, c3 = st.columns(3)
-c1.metric(f"Best {target}", f"{abs(AIMS[best]):.0f} yd {'left' if AIMS[best] < 0 else 'right'}")
+c1.metric(f"Best {target}", f"{abs(aims[best]):.0f} yd {'left' if aims[best] < 0 else 'right'}")
 c2.metric(score_label, f"{means[k]:.3f}", f"{means[k] - means[best]:+.3f} vs best", delta_color="inverse")
 c3.metric(f"Cost of {middle_label}", f"{flag - means[best]:.3f} strokes")
 
@@ -214,8 +220,8 @@ else:
     ax1.plot(aim, pin[1], "kx", ms=12, mew=3)
     ax1.set(xlim=(-70, 70), ylim=(pin[1] - 55, pin[1] + 55), aspect="equal", xlabel="yards left / right",
             ylabel="yards from ball", title=f"Where the shots land ({plots.SHOW:,} shown)")
-ax2.plot(AIMS, means, "tab:purple", lw=2)
-ax2.plot(AIMS[best], means[best], "k*", ms=14, label=f"best {target}")
+ax2.plot(aims, means, "tab:purple", lw=2)
+ax2.plot(aims[best], means[best], "k*", ms=14, label=f"best {target}")
 ax2.plot(aim, means[k], "o", color="tab:purple", ms=8, label=f"your {target}")
 ax2.axvline(0, color="grey", lw=0.8, ls=":")
 ax2.set(xlabel=f"{target} (yards; negative = left)",
@@ -236,7 +242,9 @@ st.caption("Model notes: ball flight from flight.py (3-D: drag, spin lift, wind,
            "because no published data gives its shape at this distance. South Park holes: everything that is "
            "not green, sand, trees or fairway counts as rough, the pin is in the middle of the green, "
            "and oval greens are replaced by the circle of the same area. Par 4s and 5s: drives follow "
-           "Broadie & Ko's model with Broadie (2008) tee-shot data (no topped or out-of-bounds drives); "
+           "Broadie & Ko's model with Broadie (2008) tee-shot data (no topped or out-of-bounds drives); a steady "
+           "fade or draw turns every drive by the curve flight.py gives the tour driver at your carry, so you aim "
+           "the other way by that much (no distance lost at impact, no extra curve while rolling); "
            "the fairway is an assumed 30-yd band along the centreline (its edges are not visible in the photo); "
            "more than 40 yd from the centreline counts as trouble (untraced trees, other holes); from the trees "
            "you punch out a third of the way; approach accuracy measured at 100-150 yd is used at every "

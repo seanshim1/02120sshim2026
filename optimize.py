@@ -147,12 +147,14 @@ def tee_target(aim, skill, hole, ratio=None):
     return np.hypot(aim, d) * np.array([np.sin(turn), np.cos(turn)])
 
 
-def tee_sweep(aims, skill, hole, ratio=None, seed=1, bunker_skill=None):
+def tee_sweep(aims, skill, hole, ratio=None, seed=1, bunker_skill=None, tilt_deg=0.0):
     """Tee-shot landing spots and expected strokes for the WHOLE hole (1 for the tee shot +
     the value of where it lands) at each tee aim (yards left/right of the centreline point
-    at the golfer's average drive)."""
+    at the golfer's average drive). tilt_deg: the golfer's steady fade (+) / draw (-)."""
     heading = tee_heading(hole, skill, ratio)
-    clouds = [shots.tee_points(a, skill, np.random.default_rng(seed), ratio=ratio, heading=heading) for a in aims]
+    curve = shots.drive_curve(skill, tilt_deg, ratio)
+    clouds = [shots.tee_points(a, skill, np.random.default_rng(seed), ratio=ratio, heading=heading, curve=curve)
+              for a in aims]
     means = np.array([1 + tee_shot_values(p, hole, skill, ratio, bunker_skill).mean() for p in clouds])
     return clouds, means
 

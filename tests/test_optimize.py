@@ -186,3 +186,28 @@ def test_further_from_the_green_is_never_easier():
         fairway, rough = optimize.approach_values(name, 12)
         for values in (fairway, rough):
             assert np.diff(values[20:600]).min() > -0.06, name
+
+
+def test_steady_fade_moves_the_tee_aim_by_the_curve():
+    # Sub-question 2 for drives: a steady 20-degree fade curves every drive right
+    # (shots.drive_curve: 38 / 26 / 24 / 19 yd at each group's average drive). A curve the
+    # golfer knows only changes WHERE they aim, not how well they can score: on the
+    # symmetric par 4 the best score must equal a straight hitter's (measured equal to
+    # 0.0001), and aiming left by the curve must be as good as the best (measured cost
+    # <= 0.0008; the flat bottom lets the argmin wander a few yards, so we test the cost).
+    aims = np.arange(-60, 21, 1.0)
+    for name in SKILLS:
+        curve = shots.drive_curve(name, 20)
+        assert curve > 0, name                               # fade = curves right
+        _, means = optimize.tee_sweep(aims, name, STRAIGHT_PAR4, tilt_deg=20)
+        _, straight = optimize.tee_sweep(aims, name, STRAIGHT_PAR4)
+        assert abs(means.min() - straight.min()) < 0.002, name
+        assert means[aims == round(-curve)][0] - means.min() < 0.002, (name, curve)
+
+
+def test_no_tilt_leaves_drives_unchanged():
+    # Code check: with no tilt the curve is exactly 0, so every tee result is as before.
+    assert shots.drive_curve("Mid amateur (84-97)", 0) == 0.0
+    a = shots.tee_points(5, "Mid amateur (84-97)", np.random.default_rng(1))
+    b = shots.tee_points(5, "Mid amateur (84-97)", np.random.default_rng(1), curve=0.0)
+    assert np.array_equal(a, b)

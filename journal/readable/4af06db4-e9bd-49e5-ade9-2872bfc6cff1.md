@@ -7399,3 +7399,326 @@ assert TABLE.saved.min() > -0.01, TABLE.nsmallest(3, "saved")
 Test 2 checks a behaviour the science requires: **the best aim can't be meaningfully worse than the flag**, because the flag was one of the aims it could have chosen.
 
 **Quiz:** if we had measured the saving with the *same* seed 1 that chose the aim, could `saved` ever be negative? Why or why not?
+
+**Student:** not sure if i understand the second seed concept
+
+**Claude:** Here it is in plain terms, with a coin-flip example first.
+
+## The problem: picking the luckiest
+Say 61 people each flip a coin 100 times, and **they all have fair coins**. Some get 45 heads, some 55, and the best might get 60 just by luck.
+
+If you pick that "best" person and say "they're a 60% heads flipper," you're wrong. You picked them *because* they were lucky.
+
+**The fix:** have that person flip **100 new times**. They'll get about 50. The second round shows their true skill, with no selection luck.
+
+## The same thing in our code
+- The **61 people** are the 61 aim points (−30 to +30 yd).
+- The **coin flips** are the random shots each aim is tested with.
+- On a hole where aim barely matters, all 61 aims are truly about equal, like the fair coins. But the simulation gives each one a slightly different average just from random noise.
+
+**Seed 1 (choose):** run every aim with one set of random shots and pick the lowest average. That lowest number is a bit too good because we picked the luckiest aim.
+
+**Seed 2 (measure):** take only the flag aim and the chosen best aim, and re-run both with a **brand-new set of random shots**. Now neither has an unfair advantage, so the difference is honest.
+
+## What a seed is
+A seed is the starting number for the random number generator. The same seed gives the exact same "random" shots every time; a different seed gives a fresh set. So switching from seed 1 to seed 2 is the "flip 100 new times" step.
+
+## Why the result can be slightly negative
+On a par 3 where the flag is truly best, seed 1 might pick 1 yd left by luck. With seed 2's fresh shots, 1 yd left can come out a tiny bit worse than the flag, around −0.003. That is the coin-flipper getting 49 heads on the second round, which is honest and expected. The test only fails if it's much worse than −0.01.
+
+**Quiz (simple):** in the coin example, if we judged the best flipper using their **first** 100 flips again (no new flips), would their score look too high, too low, or about right?
+
+**Student:** it would still look too good
+
+**Claude:** Correct. Reusing the first flips just repeats the lucky result, because we picked that flipper *for* those exact flips.
+
+That also answers the two open quizzes from earlier:
+- **Same seed for choosing and measuring:** `saved` could **never be negative**. The best aim was picked because it had the lowest average on those exact shots, so on those shots it always beats (or ties) the flag.
+- **The pro's strokes saved:** it would come out **bigger** than the honest 0.002, because the pro would be credited with savings that were just luck. With the fresh seed it's about zero, which is the true answer: for a pro at South Park, aim strategy barely matters.
+
+One line you could say on the exam: *"Picking the minimum of noisy averages is biased low, so we choose with one seed and measure with a fresh one."*
+
+## Next
+1. **Push the round-table files now.** The live site's round table is broken until you do:
+   ```
+   git add results.py results/ tests/test_results.py CLAUDE.md PLAN.md journal/
+   git status
+   git commit -m "your message"
+   git push
+   ```
+   Then reboot the app and check the table at the bottom.
+2. **Video script:** tell me when you're ready and I'll draft a 5-minute outline.
+
+**Student:** i already did
+
+*Claude used Bash: `git fetch -q 2>/dev/null; git status -sb 2>/dev/null; git log --oneline -2 2>/dev/null; git ls-tree ...`*
+
+**Claude:** The push went through. GitHub has commit **aba4cf3** with `results.py`, `results/round.csv` and `tests/test_results.py`, and your working folder has no uncommitted changes.
+
+One wording point for the exam: your commit message says the test checks that the best aim is "always better" than the flag. It actually checks that it's **never meaningfully worse** (above −0.01), because with a fresh seed a tiny negative from noise is allowed. You don't need to change the commit; just say it that way on the exam.
+
+**To do now:** reboot the app on Streamlit Cloud and scroll to the bottom to check the round table loads. I can't see the live site from here, so that check is yours.
+
+**Next is the video (5 min or less, due tomorrow night).** Should I draft a script with timings? The order would be question → how the model works → how we know it's right → app demo (hole 10) → answer.
+
+**Student:** are we going to incorporate wind and air for the course holes as well?
+
+*Claude used Bash: `grep -n -i "wind\|air dens\|elevation" PLAN.md | head -40; grep -n -i "wind\|rho\|conditions" app.py...`*
+
+**Claude:** Partly. Wind and air already work on the **South Park par 3s** (holes 6, 8, 13 and 15) and on the test hole. They're **not applied on the par 4s and 5s**; the app tells the user that, and the README lists it under limits.
+
+## Why par 4s and 5s don't have it
+- **Tee shots don't use `flight.py`.** Drives come from Broadie & Ko's statistical model: a distance and a direction spread taken from tour data. There's no simulated ball flight, so there's nothing for wind to push. Adding wind would mean either flying every drive through the physics or bolting on a drift rule, and that rule would need its own check.
+- **The one-shot lookahead would need wind too.** Each drive's landing spot is scored with the approach table, which was built in still air. With wind, the whole table would have to be rebuilt for every wind setting.
+- **The wind direction changes per shot.** On a dogleg, a "crosswind" for the tee shot is partly a headwind on the approach, so the wind has to be rotated onto each shot's line.
+
+## My recommendation: don't add it before tomorrow
+- It's at least half a day of work plus new checks, and the deadline is tomorrow night with the video not yet recorded.
+- The science question it answers is already covered. Sub-question 2 ("does wind or curve shift the aim by the drift?") is answered and tested on par 3s, where a 10 mph crosswind moves the aim about 10 yd.
+- Leaving it as a stated limit is honest and already written down. It's listed as future work in the README.
+
+If you finish the video with time left, the smallest safe addition would be **wind on next-shot mode only**. Approach shots already go through `flight.py`, so it would need a wind rotation onto the ball→pin line plus a check: from the centreline in still air, the result must match today's exactly.
+
+**Something for your video or the exam:** our data shows South Park has **66 m of elevation change**. That moves a shot more than air density does, and we don't model it either. It's a good "what I'd do next" point.
+
+Shall we do the video script now?
+
+**Student:** what about how much you usually fade or draw the ball
+
+*Claude used Bash: `sed -n 100,130p app.py`*
+
+**Claude:** Your usual fade or draw is already an input: the **"Shot curve: draw (−) / fade (+)"** slider in the Conditions box. It tilts the spin axis for **every** shot, so it represents your normal shot shape. Like wind, it works on **par 3s and the test hole**, and is ignored on par 4s and 5s for the same reason: drives come from Broadie & Ko's statistical model, not the ball-flight physics.
+
+There are two inputs here that are easy to mix up:
+
+| Input | What it means | Example |
+|---|---|---|
+| **Shot curve** (slider) | where your shots go **on average**: every ball bends the same way | "I hit a 10-yd fade" |
+| **Your usual miss** (dropdown) | the **shape of your scatter** around that average | "my misses go left/right more than short/long" |
+
+The curve moves the whole cloud of shots; the miss shape stretches the cloud.
+
+## Why curve matters less than you'd think
+Our sub-question 2 result showed that a 10° fade moves the best aim about 10 yd left, and the **expected strokes barely change**. If you know your fade, you aim left by the curve and the same cloud lands in the same place. So for a consistent fade or draw, the answer on any hole, par 4s included, is: **aim the other way by your curve, and your score is about the same.**
+
+Curve only changes strokes when the hole isn't symmetric, for example a dogleg that bends the same way your ball curves.
+
+**Quick check:** a golfer hits a steady 10-yd draw (curves left). On a straight hole with no hazards, where should they aim, and will they score better or worse than a golfer who hits it straight?
+
+(Same recommendation as for wind: leave tee-shot curve as a stated limit and do the video next.)
+
+**Student:** but if you fade it really hard to a slice, especially off the tee, that would affect your aiming alot and i think its relevant
+
+*Claude used Bash: `grep -n "^def \|^ def " flight.py shots.py optimize.py | head -50 && sed -n "$(grep -n 'def tee_poin...`*
+
+**Claude:** Measuring how far a driver curves with a tilted spin axis, at each skill group's driving distance:
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, flight, shots c = flight.clubs.loc['Driver'] if 'Driver' i...`*
+
+**Claude:** You're right that the effect is big. Here's how far a driver curves in our flight model:
+
+| Spin-axis tilt | Tour pro (297 yd) | Low am (248) | Mid am (237) | High am (216) |
+|---|---|---|---|---|
+| 10° (fade) | 24 yd | 17 yd | 16 yd | 13 yd |
+| 20° (big fade) | 48 yd | 34 yd | 31 yd | 26 yd |
+| 30° (slice) | 72 yd | 51 yd | 45 yd | 38 yd |
+
+A slicer's ball moves 30–50 yd off the tee, compared with about 10 yd for a 150-yd iron. Our tee aims only go from 30 yd left to 30 yd right, so the app couldn't even show the aim a slicer needs. That's a good reason to add it.
+
+## Two kinds of slice
+1. **A consistent slice:** every drive curves about 40 yd right. This is new; the model doesn't have it.
+2. **An inconsistent slice:** sometimes 10 yd, sometimes 50. This is already in the model. Broadie's tee-shot spread (8.1° for high amateurs) was **measured from real amateur drives**, slices included. Adding random curve on top would count those misses twice.
+
+So the honest addition is **#1: a steady curve that shifts every drive by the same amount**, taken from `flight.py` for that golfer's driving distance.
+
+## Smallest version (about 1 hour)
+- `shots.tee_points` gets a `drift` input. Every drive lands that many yards further right along its direction.
+- `optimize.tee_sweep` passes the curve through, and the tee aims widen to ±60 yd.
+- The app uses the existing "Shot curve" slider for tee shots too.
+- **Check:** on the symmetric par 4, a 20° fade must move the best aim left by the drift (31 yd for a mid amateur), and with zero curve every result must stay exactly the same as now.
+
+## Before I build it: predict the result
+A mid amateur's steady slice moves every drive 31 yd right. On the **symmetric** par 4, two questions:
+1. Where will the best aim be?
+2. Will their expected strokes be higher, lower, or the same as a golfer who hits it straight?
+
+**Student:** would using flight.py for all our shots be inaccurate? Didn't we already confirm with the data that its within margins
+
+**Claude:** Good question. Two things are mixed together here: the **physics** of a shot, and the **spread** of a golfer's shots.
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, flight, shots c = flight.clubs.loc['Driver']; print('Track...`*
+
+**Claude:** No, `flight.py` isn't inaccurate. We checked it, and it does match the data:
+- tour driver carry: **275.3 vs Trackman's 275 yd**
+- the patent's test flights: carry, time and landing angle
+
+So for **one average shot**, the physics is right. The question is what else a drive needs.
+
+## Why drives don't go fully through `flight.py`
+1. **Roll.** `flight.py` stops where the ball lands; it gives carry. A drive then rolls about 20 yd, and Broadie's driving distances (297 / 248 / 237 / 216) are **total distance**. Approaches mostly stop on the green, so roll barely matters there.
+2. **Amateur launch and spin.** Our club table is Trackman **tour** averages. A slower amateur swing with tour launch and spin is a guess, and it is not checked against anything.
+3. **The spread is data, not physics.** How much a golfer's drives scatter comes from Broadie's **measured** tee shots (Table 1). For approaches, we feed `flight.py` random errors sized to Broadie's accuracy numbers. Drives would need the same calibration step, and it would end up reproducing the same Table 1 numbers we already use directly.
+
+## The plan uses each part for what it's checked on
+- **Scatter and distance:** Broadie's measured drive data (as now).
+- **The curve:** `flight.py`, used only for the one number it's good at, the sideways drift at that golfer's carry.
+
+## Correction to my earlier table
+I matched the driving distance to **carry**, but those distances include roll. Scaling by Trackman's carry / total (275 / 297), the drift is about 15% smaller:
+
+| Tilt | Tour pro | Low am | Mid am | High am |
+|---|---|---|---|---|
+| 10° | 21 yd | 15 yd | 14 yd | 12 yd |
+| 20° | 41 yd | 29 yd | 27 yd | 23 yd |
+| 30° (slice) | 61 yd | 43 yd | 40 yd | 33 yd |
+
+**Limit to state:** the ball keeps sideways momentum and rolls a bit further right after landing, which we leave out. So these slices are slightly underestimated.
+
+The prediction question still stands, using the new number: a mid amateur with a steady 20° fade moves every drive **27 yd right**. On the symmetric par 4:
+1. Where is the best aim?
+2. Are their expected strokes higher, lower, or the same as a straight hitter's?
+
+**Student:** what would you recommend
+
+*Claude used Bash: `sed -n 1,46p shots.py && sed -n 82,135p shots.py && sed -n 90,200p optimize.py`*
+
+*Claude used Bash: `sed -n 1,95p app.py && sed -n 130,260p app.py && grep -n "tee\|symmetric" tests/test_optimize.py | h...`*
+
+*Claude used Bash: `sed -n 75,160p tests/test_optimize.py`*
+
+**Claude:** Adding the code to `shots.py` and `optimize.py`:
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' import re s = open("shots.py").read() s = s.replace('''Z75 = 0.674 # stan...`*
+
+**Claude:** Smallest version done. Now the check on the symmetric par 4 with a 20° fade. The best aim should be about −curve, and the strokes at that aim should equal a straight hitter's best:
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, optimize, shots, sys sys.path.insert(0,'tests'); from test...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, shots for s in ('Tour pro','High amateur (97-120)'): c=sho...`*
+
+*Claude used Bash: `cat >> tests/test_optimize.py <<'EOF' def test_steady_fade_moves_the_tee_aim_by_the_curve(): # Sub-q...`*
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' a = open("app.py").read() reps = [ ('''AIMS = np.arange(-30, 31, 1.0) # w...`*
+
+**Claude:** The curve slider only goes to ±15°, which is a fade, not a slice. I'll widen it to ±30° and widen the par-3 aims to ±45 yd so a sliced iron's best aim still fits on the chart:
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' a = open("app.py").read() reps = [ ('''AIMS = np.arange(-30, 31, 1.0) # w...`*
+
+**Claude:** All 56 tests pass (54 old + 2 new). Now the app itself, run headless: hole 10 with a mid amateur's slice, then switching to next shot, then a par 3:
+
+*Claude used Bash: `cat > /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6...`*
+
+*Claude used Bash: `sed -i '' 's|from_file("app.py"|from_file("/Users/seanshim/python/02120sshim2026/app.py"|' /private/...`*
+
+**Claude:** The curve made no difference to any number, which is suspicious. My test script probably held an old copy of the slider widget across re-runs. I'll look the slider up fresh each time:
+
+*Claude used Bash: `cat > /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6...`*
+
+*Claude used Bash: `.venv/bin/python -c " import numpy as np, optimize, shots, course s='Mid amateur (84-97)' _,dr,bs=sh...`*
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' s = open("shots.py").read() old = ''' golfer's steady fade (+) / draw (-)...`* (x2)
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' t = open("tests/test_optimize.py").read() old = t[t.index("def test_stead...`*
+
+**Claude:** All 56 pass. With no curve, `finish_x = aim_x`, so the round table and every earlier result are unchanged. Last step: rerun the app headless and check it's still quick with the wider aim ranges.
+
+*Claude used Bash: `time .venv/bin/python /private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49...`*
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' r = open("README.md").read() reps = [ ('''- **The golfer knows the wind e...`*
+
+**Claude:** The README is updated. The PLAN.md line had different spacing; finding it:
+
+*Claude used Bash: `grep -n "fade/draw and wind" PLAN.md | cat -A | head`*
+
+*Claude used Bash: `grep -n "fade/draw and wind" PLAN.md | cat -et`*
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' p = open("PLAN.md").read() o = " - The effects of fade/draw and wind.\n" ...`*
+
+**Claude:** I recommended building it, and it's done: your usual fade or slice now works off the tee on the par 4s and 5s. All 56 tests pass and the app ran without errors.
+
+## What changed
+- **`shots.py`, new `drive_curve(skill, tilt)`:** how far that golfer's drive curves. It flies the tour driver in `flight.py` at that golfer's carry. A mid amateur curves 12 yd at 10°, 24 yd at 20° and 35 yd at 30°.
+- **`shots.tee_points(curve=...)`:** with a curve of c yards, each drive finishes **where a straight drive aimed c yards further right would**.
+- **`optimize.tee_sweep(tilt_deg=...)`:** passes the curve through.
+- **`app.py`:**
+  - the curve slider now goes to ±30° (slice/hook) and also applies to tee shots
+  - aims are wider: ±60 yd on approaches, ±90 yd off the tee
+- **Tests:**
+  - On the symmetric par 4, a fade must not change the best score, only the aim.
+  - No tilt must leave every drive exactly as before.
+- **README and PLAN.md:** the result and its limits are written up.
+
+## Results (hole 10, mid amateur)
+| Shot shape | Best tee aim |
+|---|---|
+| Straight | 22 yd left |
+| 25° slice | **51 yd left** (aiming down the middle costs 0.30 strokes) |
+| 25° draw | 7 yd right |
+
+## The check caught two bugs
+My first two versions made the slicer score **better** than a straight hitter, by up to 0.12 strokes on hole 10. That can't be right: a curve you know about can only change where you aim.
+1. **Bug 1:** I shifted every drive the same number of yards. Real short drives curve less than long ones.
+2. **Bug 2:** aiming far left made the aim point further away, so the slicer got a longer drive for free.
+
+This is a good example for your journal and exam: **"it runs" wasn't the check; "a known curve can't beat a straight hitter" was.**
+
+**Limits:**
+- A real slice also **loses distance**, which we don't model.
+- The ball doesn't curve while it rolls.
+- Random slices are already in Broadie's measured spread, so we don't add them again.
+
+**Quiz:** why is the slicer's best score on hole 10 *exactly* the same as the straight hitter's (5.156), even though they aim 29 yd apart?
+
+## Commit
+```
+git add shots.py optimize.py app.py tests/test_optimize.py README.md PLAN.md journal/
+git status
+git commit -m "your message"
+git push
+```
+Then reboot the app and try hole 10 with the curve slider at +25.
+
+**Student:** in our initial models, for a par three, if you said you fade it + 9, did it assume that in every shot? And is it the same for our new version
+
+**Claude:** Yes to both: in both versions, **every shot curves the same way.** The tilt you pick (e.g. +9°) is a fixed spin-axis tilt applied to every ball; nothing about the curve is random. The two versions differ in **how the curve amount is worked out for each shot**.
+
+## Par 3s (original version)
+- Each shot has a **random ball speed** (from the distance error).
+- `flight.py` gives each speed its own sideways drift (`drift_of_speed` in `shots.conditions`).
+- So a faster, longer shot curves a bit more than a slower, shorter one. +9° on a 150-yd 9-iron is about **9 yd** for an average shot.
+- The physics is used directly for every shot.
+
+## Tee shots (new version)
+- Drives don't go through `flight.py`; they come from Broadie & Ko's statistical model.
+- So we ask `flight.py` **once**: how far does this golfer's *average* drive curve at this tilt? For a mid amateur at 9°, that's about 11 yd.
+- Then every drive is **turned by the same angle** about the tee. A short drive moves less sideways and a long one more, in proportion.
+- This is an approximation of the par-3 method: one physics number, scaled by length.
+
+## Side by side
+| | Par 3 | Tee shot |
+|---|---|---|
+| Every shot curves? | yes, same tilt | yes, same tilt |
+| Curve size per shot | from `flight.py` at that shot's speed | average drive's curve, scaled by that drive's length |
+| Random part of the curve? | none added | none added (it's already in Broadie's measured spread) |
+
+## What neither version models
+A real golfer's curve **varies**: some shots fade 5 yd, some slice 20. We only model the steady part. On par 3s the miss spread is calibrated to Broadie's accuracy numbers, and off the tee it's Broadie's measured drive spread, so the varying part is already in that scatter.
+
+**Quiz:** in the par-3 version, why does a shot with a higher ball speed curve more at the same tilt? (Hint: think about how long the ball is in the air.)
+
+**Student:** did we add the fade draw to all the holes?
+
+**Claude:** Almost. This is where the fade/draw is applied:
+
+| Shot | Fade/draw used? |
+|---|---|
+| Par 3s (holes 6, 8, 13, 15 and the test hole) | ✅ yes |
+| Tee shots on every par 4 and 5 (14 holes) | ✅ yes (new today) |
+| **Next shot** on par 4s and 5s (ball sliders) | ❌ **no**, still straight |
+| The round table at the bottom (`results.py`) | ❌ no: it's for a straight hitter |
+
+**Next shot:** this is a gap. A slicer's approach shots curve too, but `approach_sweep` still flies them straight. The fix is small, because approach shots already go through `flight.py` like par-3 shots do: pass the tilt into `shots.conditions`, which already returns `drift_of_speed`. It's about 20 minutes, with a check: from a ball on the centreline, the next shot with a fade must give the same answer as the par-3 code at that distance.
+
+**Round table:** I'd leave it straight on purpose. It answers "how much does strategy save?" for a typical golfer, and its caption already says "no wind, default miss shape". I'll add "no curve" to the caption.
+
+My recommendation is to add it to next shot so the app is consistent, then move on to the video. Should I go ahead?

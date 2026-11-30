@@ -33,6 +33,8 @@ ROUGH_SKILLS = {"Tour pro": 0.111, "Low amateur (70-83)": 0.104,
 DRIVE_75 = {"Tour pro": 297, "Low amateur (70-83)": 248, "Mid amateur (84-97)": 237, "High amateur (97-120)": 216}
 TEE_DIR_SD = {"Tour pro": 4.0, "Low amateur (70-83)": 5.4, "Mid amateur (84-97)": 6.4, "High amateur (97-120)": 8.1}
 Z75 = 0.674                                          # standard normal 75th percentile
+# Share of a tour drive that is carry (the rest is roll): Trackman driver carry / tour drive.
+DRIVE_CARRY_SHARE = flight.clubs.loc["Driver", "carry_yards"] / DRIVE_75["Tour pro"]
 
 DEFAULT_RATIO = 1.0
 SHAPES = {"Don't know": None, "Mostly left/right": 0.7, "About even": 1.0,
@@ -120,13 +122,33 @@ def longest_fairway_shot(skill, ratio=None):
     return flight.clubs.loc["3-wood", "carry_yards"] * drive_spread(skill, ratio)[0] / drive_spread("Tour pro", ratio)[0]
 
 
-def tee_points(aim_x, skill, rng, n=SHOTS, ratio=None, heading=0.0):
+@functools.lru_cache
+def drive_curve(skill, tilt_deg, ratio=None):
+    """How far (yards right; negative = left) a drive with this spin-axis tilt curves: the
+    tour driver's launch and spin (Trackman) flown by flight.py at the speed that carries
+    this golfer's average carry (drive x DRIVE_CARRY_SHARE). Roll after landing is not
+    curved (it would add a little more), and amateurs are assumed to launch like tour pros."""
+    if tilt_deg == 0:
+        return 0.0
+    club = flight.clubs.loc["Driver"]
+    carry = drive_spread(skill, ratio)[0] * DRIVE_CARRY_SHARE
+    speeds = np.linspace(80, 200, 121)
+    drifts, carries = flight.landings(speeds, club.launch_angle_deg, club.spin_rate_rpm, tilt_deg)
+    return float(np.interp(carry, carries, drifts))
+
+
+def tee_points(aim_x, skill, rng, n=SHOTS, ratio=None, heading=0.0, curve=0.0):
     """n drives, Broadie & Ko eqs. 11-12 (bk_points), aimed aim_x yards right of the point
     at the golfer's average drive d in direction `heading` (radians right of straight down
-    the hole; doglegs aim along the bend). Direction spread from Table 1."""
+    the hole; doglegs aim along the bend). Direction spread from Table 1. curve: the
+    golfer's steady fade (+) / draw (-) in yards at the average drive (drive_curve): the
+    drives finish exactly where a straight hitter's would if aimed `curve` yards further
+    right (same length and pattern, turned about the tee, so a shorter drive curves less, in
+    proportion, as in flight.py). The random part of a slice is already in Table 1's spread."""
     d, sigma_dist = drive_spread(skill, ratio)
-    p = bk_points(math.hypot(aim_x, d), TEE_DIR_SD[skill], sigma_dist, rng, n)
-    turn = heading + math.atan2(aim_x, d)            # rotate from "straight up" to the aim
+    finish_x = aim_x + curve                         # where the ball is played to finish
+    p = bk_points(math.hypot(finish_x, d), TEE_DIR_SD[skill], sigma_dist, rng, n)
+    turn = heading + math.atan2(finish_x, d)         # rotate from "straight up" to that point
     return np.column_stack([p[:, 0] * math.cos(turn) + p[:, 1] * math.sin(turn),
                             -p[:, 0] * math.sin(turn) + p[:, 1] * math.cos(turn)])
 
