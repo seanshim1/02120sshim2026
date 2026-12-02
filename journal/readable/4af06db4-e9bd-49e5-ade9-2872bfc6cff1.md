@@ -7874,3 +7874,694 @@ The average is up to 2% short for high amateurs. That's expected: a shot that st
 The first two parts are covered by the README's checks table and limits. Elevation is a good point to mention in the video as "what I'd add next".
 
 **Quiz:** why does a 9-iron that flies 6 yd too far in our physics *not* make our golfer's shots land 6 yd past the pin?
+
+**Student:** is our app accessible to our instructors right now?
+
+*Claude used Bash: `git fetch -q 2>/dev/null; git status -sb 2>/dev/null | head -8; git log --oneline -3 2>/dev/null; ec...`*
+
+**Claude:** **Partly.** Your code is up to date and visible, but **the app is behind a login.**
+
+| | Status |
+|---|---|
+| GitHub repo | ✅ public, and your last push (98293e5, fade/draw on next shots) is on GitHub |
+| Live app (golf-aim.streamlit.app) | ❌ **redirects to a Streamlit login page**, so an instructor who isn't signed in as an allowed viewer can't open it |
+
+I checked as an anonymous visitor: the app answers with a redirect to `/-/login`. That's how Streamlit Community Cloud treats a **private** app; an app that was just asleep would show a "wake up" button instead.
+
+## How to fix it (only you can, from your Streamlit account)
+1. Go to share.streamlit.io and sign in.
+2. Find **golf-aim** and click the **⋮** menu → **Settings** → **Sharing**.
+3. Under "Who can view this app", choose **"This app is public and searchable"** (or "Anyone with the link").
+   - Or, to keep it private, add your instructors' emails as viewers. But then they need Streamlit accounts and must sign in, which is risky for grading.
+4. Save, then open the link in a **private/incognito window** to confirm it loads without logging in.
+
+Tell me when it's done and I'll re-check from here.
+
+Since your last push includes today's changes, also **reboot the app** (same ⋮ menu → Reboot) so it runs the newest code.
+
+**Student:** it is
+
+*Claude used Bash: `curl -s -o /tmp/../private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-a...`*
+
+*Claude used Bash: `SP=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff...`*
+
+**Claude:** Confirmed: it's public now. Following the redirects like a browser does, an anonymous visitor ends up back on **https://golf-aim.streamlit.app/ with HTTP 200**, not on a sign-in page. The first redirect was just Streamlit setting a cookie.
+
+The page content loads by JavaScript, so I can't see the app itself from here. To be fully sure:
+1. Open the link in an **incognito/private window** (not signed in).
+2. Check that it loads, then try hole 10 with the curve slider at +25: the best tee aim should be **51 yd left** (that needs the newest code, so reboot first if you haven't).
+
+Your code is all pushed, so instructors can now see both the repo and the app.
+
+**Left before the deadline (tomorrow, 11:59 pm):**
+1. Record the video (5 min or less). Do you want the script now?
+2. Put the video link in the README (line 6) **and** in the app.
+3. Read the README once and tell me any sentence you can't explain.
+
+**Student:** how did we get the 6.5% thinner data
+
+*Claude used Bash: `sed -n 25,44p flight.py; ls data/external/openmeteo_weather/; head -20 data/external/openmeteo_weath...`*
+
+**Claude:** Reproducing it from the raw data so you can see each step:
+
+*Claude used Bash: `.venv/bin/python -c " import pandas as pd, numpy as np, flight w = pd.read_csv('data/external/openme...`*
+
+**Claude:** The number comes from real weather data run through the ideal gas law. I just recomputed it from the raw file and got the same answer, **6.5%**.
+
+## Step by step
+1. **Data:** hourly weather at South Park for 2021–2025 from **Open-Meteo** (free, no account; it's ERA5 reanalysis, a weather model, not a station at the course). The file is in `data/external/openmeteo_weather/`, and its `SOURCE.md` has the download link.
+2. **Keep only golf hours:** April–October, 8 am–7 pm → **12,840 hours**.
+3. **Air density for each hour:** `flight.air_density(temperature, pressure, humidity)` uses the ideal gas law, ρ = p / (R·T), for the dry air plus the water vapour.
+4. **Take the median:** **1.146 kg/m³**, compared with the standard **1.225** (sea level, 15 °C). 1.146 / 1.225 = 0.935, so **6.5% thinner**.
+
+The function is checked: standard conditions (15 °C, 1013.25 hPa, dry) give 1.2250 exactly.
+
+## Why South Park's air is thinner
+| Cause | Typical South Park | Standard | Effect |
+|---|---|---|---|
+| **Lower pressure** (the course is ~350 m above sea level) | 976 hPa | 1013 hPa | ~3.7% thinner |
+| **Warmer** (golf season) | 21 °C | 15 °C | ~2.2% thinner |
+| **Humid** (water vapour is lighter than air: 18 vs 29 g/mol) | 60% | 0% | ~0.6% thinner |
+
+It's not just a single median: the 5th–95th percentile range is 1.112–1.206, so a hot day and a cold day differ by about 8%.
+
+## What it does to shots
+In thinner air there's less drag, so the ball carries further: a 9-iron goes **153.5 yd vs 150** and the driver **281 vs 275**. The golfer re-picks their swing speed to reach the target, so it barely changes the best aims.
+
+**Quiz:** humid air *feels* heavy, so why is it actually *thinner*?
+
+**Student:** can you show me what we had for the 20th journal checkpoint. How much of the simulation hole did we have
+
+*Claude used Bash: `grep -n -i "checkpoint" PLAN.md | head; ls journal journal/readable | head -30; git log --format="%h...`*
+
+*Claude used Bash: `git log --format="%h %ad %s" --date=format:"%b %d %H:%M" 2>/dev/null | tail -40; echo; sed -n 84,100...`*
+
+**Claude:** Checkpoint 3 was **Friday Nov 20**. The last commit that day is **5a52d56** (Nov 20, 11:42 pm). Here's what the repo looked like then:
+
+*Claude used Bash: `git ls-tree -r --name-only 5a52d56 2>/dev/null | grep -v "^data/external\|^data/south_park_holes\|^s...`*
+
+*Claude used Bash: `git show 5a52d56:main.py 2>/dev/null | sed -n 1,33p; echo ...; git show 5a52d56:main.py | sed -n 42,...`*
+
+**Claude:** At the checkpoint there was **no app** (app.py didn't exist yet) and no South Park holes. The figure saved that day shows what the test-hole simulation produced:
+
+*Claude used Bash: `SP=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+**Claude:** At checkpoint 3 (**Fri Nov 20**, last commit 5a52d56 at 11:42 pm) we had **only the test hole**, not South Park, and **no app yet**. That figure is what `main.py` produced then.
+
+## What existed on Nov 20
+**The simulation hole:** one 150-yd approach to a round green (radius 14 yd) with water everywhere more than 18 yd right of the pin. Nothing else: no bunkers, trees, fairway or tee shot.
+
+| File | Lines | What it did then |
+|---|---|---|
+| `flight.py` | 52 | 2-D flight: gravity, drag, backspin lift. **No wind, curve or air density.** |
+| `main.py` | 105 | Shot errors, the aim sweep (−20 to +10 yd), the checks, the figure |
+| `scoring.py` | 40 | Green → PGA putting table; off the green → **PGA rough table for everyone**; water → penalty + drop |
+| `plots.py` | 91 | The aim-sweep animation |
+| tests | 6 | 3 for flight (no-air formula, driver 275 yd, speed↔carry), 3 for scoring |
+
+**Weak spots at that time:**
+- The shot errors were **placeholder guesses**: direction spread from Broadie's *tee-shot* data, distance spread made up. They weren't yet calibrated to Broadie's approach accuracy.
+- Amateurs were scored with **pro tables** for chipping and putting.
+- Best aims then: pro 1 yd left, low 3, mid 5, high **11 yd left**. Now they're 0 / 2 / 4 / 10.
+
+## What we didn't have yet (all built Nov 27–30)
+- The web app (Nov 27; it was due live at that checkpoint)
+- Calibrating accuracy to Broadie, the R1 reproduction, and miss shapes
+- 3-D flight: wind, fade/draw, air density
+- South Park: all 18 holes traced, par 4s and 5s with the lookahead
+- Each skill level's own short game and putting, and the bunker input
+- Next-shot mode, the round table, and the slice off the tee
+
+So by the Nov 20 checkpoint, Phase 3 (South Park + live app) was **not done**; the journal from then shows that. Phases 1–2 were about half there. Almost everything in the final project came in the last 10 days, which is worth being honest about in your video or reflection.
+
+**Quiz:** compare the high amateur's best aim then (11 yd left) and now (10 yd left). The curve's *shape* barely changed even though we replaced the errors model. Why might that be? (Hint: what decides how far you aim from the water?)
+
+**Student:** did we have results on the simulation hole? If we do, can you pull it up on the left
+
+**Claude:** Yes. The checkpoint's `main.py` printed a results table and saved the figure. I'll re-run that exact Nov 20 code in a scratch folder (so nothing in your repo changes) to get the printed numbers, then open the figure in your editor:
+
+*Claude used Bash: `SP=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff...`*
+
+*Claude used Bash: `(command -v code || ls /Applications/Visual\ Studio\ Code.app/Contents/Resources/app/bin/code) 2>/de...`*
+
+**Claude:** Yes, we had results. I re-ran the exact Nov 20 code and it reproduced them, with the same checks passing. I've opened that figure in your editor: [best_aim.png](/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/scratchpad/nov20/best_aim.png). I can't control which side of the window it appears on, so drag the tab to the left if you want it there. It's a scratch copy, so nothing in your repo changed.
+
+## Nov 20 results (150-yd approach, water 18 yd right)
+| Skill | Best aim | Strokes still needed | Cost of aiming at the flag |
+|---|---|---|---|
+| Tour pro | 1 yd left | 2.047 | 0.007 |
+| Low amateur | 3 yd left | 2.277 | 0.018 |
+| Mid amateur | 5 yd left | 2.399 | 0.035 |
+| High amateur | 11 yd left | 2.543 | 0.061 |
+
+Checks that day: no-air flight 434.0 vs the formula's 434.1 yd; tour driver 275.3 vs Trackman 275 yd.
+
+## Compared with today, same hole
+| Skill | Best aim, Nov 20 → now | Flag cost, Nov 20 → now |
+|---|---|---|
+| Tour pro | 1 → **0** yd left | 0.007 → **0** |
+| Low amateur | 3 → **2** | 0.018 → **0.010** |
+| Mid amateur | 5 → **4** | 0.035 → **0.030** |
+| High amateur | 11 → **10** | 0.061 → **0.050** |
+
+The **pattern was already right on Nov 20**: more scatter means aim further from the water. Since then the numbers have only shifted by a yard or so, because:
+- the errors are now **calibrated to Broadie's measured accuracy** instead of guesses, and
+- amateurs now use **their own chipping and putting** instead of the pro tables.
+
+This is a good story for the video: the first small version gave the right shape, and checking it against data refined the numbers without overturning the answer.
+
+**Student:** we also had aim sweep gif right?
+
+*Claude used Bash: `SP=/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff...`*
+
+*Claude used Read: `/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/s...`*
+
+**Claude:** Yes. `aim_sweep.gif` was in the repo at the checkpoint; it was made on **Nov 13** (commit bd1e348, "new animation for test hole in plots.py"). I've opened that version in your editor next to the figure: [aim_sweep.gif](/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/scratchpad/nov20/aim_sweep.gif).
+
+**What it shows** (the high amateur on the test hole):
+- **Left:** 1,500 of the 4,000 simulated shots. The ✕ (aim) slides from 20 yd left to 10 yd right of the pin. Dots are coloured by lie: green on the green, orange in the rough, blue in the water.
+- **Right:** the expected-strokes curve is drawn one aim at a time as the ✕ moves. The first frame (aim −20) is 2.577 strokes. The curve bottoms out at 11 yd left (2.543), then climbs steeply as the pattern spills into the water.
+
+It's the same result as the static figure, animated so you can **see why**: aim further right and more blue dots land in the water.
+
+The current version is at [figures/aim_sweep.gif](figures/aim_sweep.gif) and comes from the newer, calibrated model.
+
+**For the video:** this GIF is a good 10-second visual for explaining the method: "every aim is tried with the same 4,000 shots, and we keep the one with the lowest average".
+
+**Student:** ok lets wrap this up, is the read me ready for me to review?
+
+**Claude:** Checking the README against everything we changed since it was written:
+
+*Claude used Bash: `grep -n "54\|tests in\|30 yd left to 30\|Video\|slice\|fade\|reach\|0.002\|0.06" README.md; .venv/bi...`*
+
+*Claude used Bash: `.venv/bin/python - <<'EOF' r = open("README.md").read() reps = [ ("tests in `tests/` (54 tests).", "...`*
+
+*Claude used Bash: `grep -n -i "elevation\|Future work" README.md; .venv/bin/python - <<'EOF' r = open("README.md").read...`*
+
+**Claude:** The README is ready for you to review: [README.md](README.md). I made these updates first:
+- **54 → 59 tests.**
+- **The aim range:** ±30 yd for the round table, widened in the app for curve and wind.
+- **Two new rows in the checks table:** the tee-shot fade (aim moves by the curve, same score) and next shot vs the test hole (identical).
+- **The pro's 0.002 vs the app's 0.010:** says the first is the average of 5 runs and the app shows one of them, so it doesn't look like an error.
+- **New limit: every hole is flat** (66 m of elevation change not modelled). It's also first in future work.
+
+## How to review it
+Read it top to bottom as if you were the grader, and stop at any sentence you **couldn't explain on the exam on Dec 3**. Tell me those and I'll explain them or rewrite them more simply. Pay most attention to:
+1. **"The answer, in short"**: these are your three findings. Can you say each one in your own words?
+2. **"How the model works"**: the five steps match the five files.
+3. **"How we know it's right"**: for each row, know *why* it's a fair check.
+4. **"Assumptions and limits"**: graders like honest limits; know why each one matters.
+
+## Only you can do
+- **Line 6:** replace *"link added once recorded"* with your video link once it's up, and add the link to the app too (I can do that part once you have it).
+- Then commit:
+```
+git add README.md journal/
+git status
+git commit -m "your message"
+git push
+```
+
+All of today's changes were already in your last push except these README edits.
+
+The deadline is tonight at 11:59 pm. After your review, the video is the last big piece. Do you want a 5-minute script outline now?
+
+**Student:** explain the following in more detail:
+
+- shots.py: how does it use broadie's numbers
+- explain the putting aspect of scoring.py in more depth
+-  **Strategy (`optimize.py`).** Every aim point (30 yd left to 30 yd right for the round table;
+   in the app the range widens to cover any curve or wind) is tried with the
+   same random shots (common random numbers, so differences come from the aim, not luck). --> isn't it the other way around? I thought we used a different seed so that it isn't luck
+write out the tests in more detail.
+
+**Student:** This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.
+
+<system-reminder>
+<tools-used-before-summary>Agent, AskUserQuestion, Bash, Edit, Read, Skill, SubagentHandback, ToolSearch, WebFetch, WebSearch, Write</tools-used-before-summary>
+</system-reminder>
+Summary:
+1. Primary Request and Intent:
+   - **Who and what:** Sean Shim (they/them; never he/him) is in CMU 02-120, Fall 2026. The repo is /Users/seanshim/python/02120sshim2026 (public on GitHub: seanshim1/02120sshim2026). The project asks where a golfer should aim to minimize expected strokes. The live app is https://golf-aim.streamlit.app/, which is now public.
+   - **Working rules (CLAUDE.md):**
+     - Teach, quiz, explain code after writing it, debug together.
+     - Build the smallest version first; every model change needs a check.
+     - Sean writes their own commit messages. Never commit on Sean's behalf; give the commands for Sean to run.
+     - Remind Sean to commit and push.
+     - Sean prefers simple, structured explanations and simple quizzes.
+   - **SECURITY/CONSTRAINTS (verbatim):**
+     - "Never edit anything in .claude/hooks/. The course requires save_journal.py to stay unchanged." The only exception is a byte-for-byte official replacement when Sean asks. `.git/hooks/pre-commit` is course-owned; leave it as installed.
+     - "Don't move or delete the originals, and don't touch anything in .claude/".
+     - Never handle Sean's credentials. Sean once asked "can you just sign in my github"; I declined.
+     - Sean: "as for the project, don't shange anything from our original plan".
+     - The 18Birdies screenshots may be used for yardages only; never trace shapes from them. Trace from NAIP.
+     - Treat the user's email and other personal info as private.
+   - **Deadlines:** final app, code, README and video (≤5 min, linked from the README and the app) are due **Dec 1 (today), 11:59 pm ET**. Closed exam Dec 3.
+   - **This session's requests:**
+     1. Check the repo is up to date and summarize next steps.
+     2. Remind me of the unpushed changes.
+     3. Explain tests/test_results in detail.
+     4. Explain the second-seed concept.
+     5. Will wind and air apply to the course holes?
+     6. What about the usual fade/draw?
+     7. A slice off the tee matters (Sean's idea, built).
+     8. Isn't flight.py accurate enough to use for every shot?
+     9. "what would you recommend": I built the tee curve.
+     10. Did the fade/draw get added to every hole?
+     11. "yes. Make sure all the runs are accurate with thorough testing" (next-shot curve).
+     12. Are the shots accurate distance-wise?
+     13. Can instructors access the app? Sean made it public.
+     14. How was the 6.5% thinner-air figure derived?
+     15. What existed at the Nov 20 checkpoint?
+     16. Show the old results "on the left".
+     17. Show the aim sweep GIF.
+     18. "ok lets wrap this up, is the read me ready for me to review?"
+
+2. Key Technical Concepts:
+   - **Selection bias:** choose the best aim with seed 1 and measure it with seed 2 (common random numbers). Explained with a coin-flip analogy.
+   - **Steady curve off the tee:** drives finish where a straight drive aimed `curve` yd further right would (same length and pattern, turned about the tee).
+     - A known curve changes only the aim, not the score.
+     - The random part of a slice is already in Broadie's Table 1 spread.
+   - **drive_curve:** `flight.py` with the tour driver's launch/spin at the golfer's carry = drive × 275/297.
+   - **Next-shot curve:** uses `shots.conditions` drift per ball speed, as the par-3 sweep does.
+   - **Finish point** = aim + curve (`tee_target(aim + drive_curve)`; next shot: `aim_point + approach_curve·right`).
+   - **Aim range centred on the drift:** `aims_for`, 45 yd either side of both 0 and −drift. Tee aims ±90.
+   - **Reach:** beyond `shots.longest_fairway_shot`, next-shot mode shows the lay-up value from `approach_values`.
+   - **Testing practice:**
+     - planted-bug (mutation) testing
+     - byte-identical round.csv regeneration
+     - an edge sweep over all holes, skills and tilts
+     - Streamlit AppTest (re-fetch widgets after each run; use the absolute path for from_file)
+   - **Air density:** Open-Meteo ERA5 hourly 2021–2025, Apr–Oct 8–19 h (12,840 h), `flight.air_density` (ideal gas, dry air + vapour, Tetens).
+     - Median 1.146 vs 1.225 = 6.5% thinner.
+     - Contributions: pressure 976 hPa (~3.7%), temperature 21.4 °C (~2.2%), humidity 60% (~0.6%).
+     - 5/50/95%: 1.112 / 1.146 / 1.206.
+   - **Distance accuracy:** the average shot reaches the target (high amateur ~2% short because of direction scatter). Short irons fly 4–7 yd long, but swing speed is re-chosen to reach the target. Elevation (66 m) is not modelled.
+
+3. Files and Code Sections:
+   - **shots.py** (committed in 306d99e)
+     ```python
+     DRIVE_CARRY_SHARE = flight.clubs.loc["Driver", "carry_yards"] / DRIVE_75["Tour pro"]
+     @functools.lru_cache
+     def drive_curve(skill, tilt_deg, ratio=None):
+         if tilt_deg == 0: return 0.0
+         club = flight.clubs.loc["Driver"]
+         carry = drive_spread(skill, ratio)[0] * DRIVE_CARRY_SHARE
+         speeds = np.linspace(80, 200, 121)
+         drifts, carries = flight.landings(speeds, club.launch_angle_deg, club.spin_rate_rpm, tilt_deg)
+         return float(np.interp(carry, carries, drifts))
+     def tee_points(aim_x, skill, rng, n=SHOTS, ratio=None, heading=0.0, curve=0.0):
+         d, sigma_dist = drive_spread(skill, ratio)
+         finish_x = aim_x + curve
+         p = bk_points(math.hypot(finish_x, d), TEE_DIR_SD[skill], sigma_dist, rng, n)
+         turn = heading + math.atan2(finish_x, d)
+         ...
+     ```
+     drive_curve values: 20° gives 38 / 26 / 24 / 19 yd (pro / low / mid / high).
+   - **optimize.py**
+     - `tee_sweep(aims, skill, hole, ratio=None, seed=1, bunker_skill=None, tilt_deg=0.0)` uses `curve = shots.drive_curve(...)`.
+     - `approach_sweep(..., tilt_deg=0.0)` uses `carry_of_speed, drift_of_speed, base_speed = shots.conditions(d_table, tilt_deg)` and passes `drift_of_speed` to `landing_points`.
+     - New helper:
+     ```python
+     def approach_curve(distance, tilt_deg):
+         if tilt_deg == 0: return 0.0
+         d_table = round(distance)
+         _, drift_of_speed, base_speed = shots.conditions(d_table, tilt_deg)
+         return float(drift_of_speed(base_speed)) * distance / d_table
+     ```
+   - **app.py**
+     - `TEE_AIMS = np.arange(-90, 91)`, `AIM_REACH = 45`.
+     - `aims_for(drift)` returns `np.arange(min(0,-c)-45, max(0,-c)+45+1)`.
+     - The cached `sweep`/`next_shot_sweep` take `aims` (a tuple); `tee_sweep` takes `tilt`.
+     - Curve slider: "Shot curve: draw/hook (-) / fade/slice (+)", −30..30.
+     - Expander: "Conditions: wind, shot curve, air", expanded.
+     - Par-4 info: only the curve is used on par 4/5 tee and next shots.
+     - Aim slider uses the `aims` variable; the session aim is clamped.
+     - Plot:
+       - finish circle and arrow when there is a tilt
+       - `last_aim_point` = finish
+       - the "Hit it: next shot from where it lands" button
+       - updated help text on the radio
+     - The out-of-reach block appears before the chip/sand check:
+     ```python
+     reach = shots.longest_fairway_shot(name, shots.SHAPES[shape])
+     if d_pin > reach and lie in ("fairway", "rough"):
+         value = np.interp(d_pin, optimize.LONG_DISTANCES, fairway_v if lie == "fairway" else rough_v)
+         st.info(f"... out of reach ... Lay up down the middle: {value:.2f} strokes ...")
+         st.stop()
+     ```
+     - Par-3 xlim widens to include the aim; the par-4 xs include `aim_point`.
+     - The round caption now says "straight shots (no fade or draw)".
+   - **tests/test_optimize.py** (59 tests in total pass):
+     - `test_steady_fade_moves_the_tee_aim_by_the_curve`
+     - `test_no_tilt_leaves_drives_unchanged`
+     - `BALLS_150 = [(0,210), (-90,240), (90,240)]`
+     - `test_next_shot_with_curve_equals_par3_code` (approach_sweep = sweep + 1, atol 1e-9, tilts 0/10/−20)
+     - `test_next_shot_fade_curves_right_of_the_ball_to_pin_line` (within 0.5 yd of the drift)
+     - `test_curved_shots_finish_where_the_app_puts_the_next_ball` (tee < 3 yd, next shot < 1 yd sideways)
+   - **PLAN.md:** notes on the tee-shot curve, next shot, aim ranges and the reach fix (under Phase 4, "The effects of fade/draw and wind").
+   - **README.md** (latest edits, not yet committed):
+     - 59 tests.
+     - The strategy step mentions the aim range.
+     - Pro saving note: "0.002 ± 0.006; mean ± spread over 5 fresh sets of shots, and the app's table shows one of those sets".
+     - Two new check rows: steady fade on the tee; next shot from 90 yd off-line vs the test hole.
+     - New limit: "Every hole is flat" (66 m elevation).
+     - "Future work: elevation from the USGS map, ...".
+     - Earlier today: the slice in the answer (hole 10 mid amateur slice aims 51 left vs 22; middle costs 0.3), the fade/slice limit paragraph, the app text on curve and lay-up.
+   - **Scratchpad** (/private/tmp/claude-501/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1/scratchpad/):
+     - `nov20/` holds the checkpoint code re-run, best_aim.png and aim_sweep.gif, both opened in VS Code.
+     - AppTest scripts and edge_check scripts.
+
+4. Errors and fixes:
+   - **Live app broke** because results/round.csv was not pushed. Sean committed it as aba4cf3.
+   - **Tee curve v1 (constant sideways shift):** the slicer scored 0.12 better on dogleg 10. Changed to a rotation.
+   - **v2 (rotation, with length = hypot(aim)):** wide aims got longer drives. Fixed with finish_x = aim + curve, so the score now equals a straight hitter's exactly.
+   - **My first driver-curve table** matched total distance instead of carry. Corrected with the 275/297 scale.
+   - **AppTest:**
+     - from_file resolved the path relative to the script; fixed with an absolute path.
+     - Stale widget references showed no change; fixed by re-fetching sliders after each run.
+     - `sl("Your")` matched the ball slider; fixed by using `key="aim"`.
+   - **Ball moved to the aim point, not where a slice finishes.** Fixed with the finish point.
+   - **Edge sweep (608 sweeps):** 27 best aims sat at the ±60 edge (30° tilt with long clubs, hole 13). Fixed with `aims_for`; the recheck of 369 sweeps found none at the edge.
+   - **Older bug:** next-shot mode ignored reach (hole 3, 327 yd: 4.10 vs lay-up 4.62). Fixed with the lay-up message.
+   - **Planted bugs** (curve not passed, right vector flipped, tee sign flipped): each one failed a test. Files were restored byte-identical.
+   - **The app returned 303 to /-/login.** Sean made the app public. Following the redirects with cookies then ended at 200 on the app URL.
+   - **README edit assertion failure:** the PLAN line had different indentation. Fixed.
+
+5. Problem Solving:
+   - **Results:**
+     - Hole 10, mid amateur: straight 22 yd left; 25° slice 51 yd left (middle costs 0.30); draw 7 yd right.
+     - Hole 13, 30° slice: 66 yd left (85 yd with a 15 mph crosswind).
+     - From 229 yd (5-wood), a 25° slice drifts 52.5 yd.
+   - **round.csv regenerated byte-identical** (straight shots unchanged). Totals: pro 0.010, low 0.067, mid 0.076, high 0.074 saved; scores 63.2 / 72.8 / 79.9 / 90.8.
+   - **Nov 20 checkpoint (5a52d56):**
+     - Files: flight.py (2-D), main.py, scoring.py (pro tables), plots.py, 6 tests. No app, no South Park.
+     - Results: best aims 1/3/5/11 yd left, flag costs 0.007/0.018/0.035/0.061. Today: 0/2/4/10 and 0/0.010/0.030/0.050.
+     - aim_sweep.gif dates from Nov 13 (bd1e348).
+   - **Commits:** aba4cf3, 306d99e (tee curve) and 98293e5 (next-shot curve, including the aims_for, finish point and reach fix; the status was clean afterwards).
+
+6. All user messages:
+   - "can you check if my repo is up to date, and give me a summary of what is nect"
+   - "can you remind me what the changes we made were before the most recent push"
+   - "explain tests/test_result in more detail"
+   - "not sure if i understand the second seed concept"
+   - "it would still look too good"
+   - "i already did"
+   - "are we going to incorporate wind and air for the course holes as well?"
+   - "what about how much you usually fade or draw the ball"
+   - "but if you fade it really hard to a slice, especially off the tee, that would affect your aiming alot and i think its relevant"
+   - "would using flight.py for all our shots be inaccurate? Didn't we already confirm with the data that its within margins"
+   - "what would you recommend"
+   - "in our initial models, for a par three, if you said you fade it + 9, did it assume that in every shot? And is it the same for our new version"
+   - "did we add the fade draw to all the holes?"
+   - "yes. Make sure all the runs are accurate with thorough testing"
+   - "are the shots accurate distance wise?"
+   - "is our app accessible to our instructors right now?"
+   - "it is"
+   - "how did we get the 6.5% thinner data"
+   - "can you show me what we had for the 20th journal checkpoint. How much of the simulation hole did we have"
+   - "did we have results on the simulation hole? If we do, can you pull it up on the left"
+   - "we also had aim sweep gif right?"
+   - "ok lets wrap this up, is the read me ready for me to review?"
+
+7. Pending Tasks:
+   - Tell Sean the README is ready to review and list the edits just made. Sean should read it and flag any sentence they can't explain.
+   - Sean commits README.md (and the journal) with their own message:
+     `git add README.md journal/` → `git status` → commit → push, then reboot the app.
+   - Video (≤5 min). Offer a script: question → model → checks → app demo (hole 10, slice) → answer. Possibly use the Nov 20 figures to show the "small version first" story.
+   - Add the video link to the README (line 6 placeholder) **and** the app.
+   - Open quizzes:
+     - why the slicer's best score equals a straight hitter's
+     - why a higher ball speed curves more
+     - why the 90-yd off-line next shot is the same problem as the par 3
+     - why a 9-iron flying 6 yd long doesn't land past the pin
+     - why humid air is thinner
+     - why the curve shape barely changed since Nov 20
+     - why the hole name is stored with the aim point
+   - Exam prep (Dec 3).
+
+8. Current Work:
+   Answering "ok lets wrap this up, is the read me ready for me to review?". I checked the README against today's changes (pytest: 59 passed) and edited README.md:
+   - "(54 tests)" → "(59 tests)"
+   - the pro-saving note
+   - the strategy-step aim-range wording
+   - two new check-table rows
+   - the "Every hole is flat" limit (66 m elevation; probably bigger than the air-density effect)
+   - "Future work: elevation from the USGS map, ..."
+   
+   The last grep confirmed lines 116 and 124 are updated. The final reply to Sean has not been written yet.
+
+9. Optional Next Step:
+   Reply to Sean that the README is ready to review and summarize the edits just made:
+   - test count 59
+   - aim-range wording
+   - pro ± note
+   - the two new checks
+   - the elevation limit and future work
+   
+   Ask Sean to read it and flag any sentence they can't explain. Give the commit commands:
+   ```
+   git add README.md journal/
+   git status
+   git commit -m "your message"
+   git push
+   ```
+   Then remind them the video plus its link (in the README and the app) is still due tonight, 11:59 pm, and offer the video script. This is in line with Sean's request: "ok lets wrap this up, is the read me ready for me to review?"
+
+If you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: /Users/seanshim/.claude/projects/-Users-seanshim-python-02120sshim2026/4af06db4-e9bd-49e5-ade9-2872bfc6cff1.jsonl
+Continue the conversation from where it left off without asking the user any further questions. Resume directly — do not acknowledge the summary, do not recap what was happening, do not preface with "I'll continue" or similar. Pick up the last task as if the break never happened.
+
+The messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them.
+
+*Claude used Bash: `wc -l shots.py scoring.py optimize.py tests/*.py && grep -n "def \|putt\|Putt\|PUTT" scoring.py | he...`*
+
+*Claude used Bash: `cat shots.py && sed -n 1,133p scoring.py`*
+
+*Claude used Bash: `sed -n 1,80p optimize.py && grep -n "seed" optimize.py results.py app.py | head -40`*
+
+*Claude used Bash: `sed -n 1,60p results.py; for f in tests/test_*.py; do echo "=== $f"; grep -n "^def test_\|^ \"\"\"\|...`*
+
+*Claude used Bash: `grep -n "common random\|seed\|fresh" README.md`*
+
+*Claude used Bash: `sed -n 55,75p README.md`*
+
+**Claude:** Fixing the README sentence you flagged (you're right that it tells only half the story), then writing out the explanations.
+
+*Claude used Edit: `/Users/seanshim/python/02120sshim2026/README.md`*
+
+*Claude used Bash: `for f in tests/test_*.py; do echo "$f $(grep -c '^def test_' $f)"; done; sed -n 1,20p tests/test_opt...`*
+
+*Claude used Bash: `grep -h "^def test_" tests/test_course.py tests/test_flight.py tests/test_optimize.py | sed 's/(.*//...`*
+
+**Claude:** Here are the four explanations. Your point about the seeds was half right, and the README only told half the story, so I added one sentence to [README.md:66-67](README.md#L66-L67).
+
+---
+
+## 1. How shots.py uses Broadie's numbers
+
+Broadie's data sets **how big** a golfer's misses are. flight.py and our assumption about miss shape set **how the misses are spread**. Broadie gives us four kinds of number:
+
+| Constant | Source | What it is | Example |
+|---|---|---|---|
+| `SKILLS` | Broadie (2008) Table 2 | Median distance left after an approach from the **fairway** (100–150 yd), as a fraction of the shot | Mid amateur 0.120, so from 150 yd half the shots finish within 18 yd |
+| `ROUGH_SKILLS` | Table 2 | The same, from the **rough** | Mid amateur 0.135 |
+| `DRIVE_75` | Table 1 | 75th-percentile drive length | Pro 297, high amateur 216 |
+| `TEE_DIR_SD` | Table 1 | Direction spread of drives (degrees) | Pro 4.0°, high amateur 8.1° |
+
+**Approaches (`calibrate`).** Broadie gives only one number per group, the median miss. Our shot has two error knobs: direction (`dir_sd`) and ball speed (`speed_sd`). That is two unknowns and only one fact, so we add a second rule, the **shape ratio**: depth spread = ratio × width spread. Broadie doesn't give this ratio, so we assume 1.0 (a round pattern). Then:
+1. Guess a `dir_sd`, and set `speed_sd` from the shape rule.
+2. Fire 20,000 shots and measure the median miss.
+3. Too accurate means guess higher; too wild means guess lower. This is **bisection**, run 30 times.
+4. The result is the `dir_sd` whose median miss exactly matches Broadie.
+
+**Tee shots (`drive_spread`, `bk_points`).** These use Broadie & Ko's equations 11–12 directly:
+- direction angle α ~ N(0, Table 1's degrees)
+- length l = d(1 + σ_dist·X)
+
+Table 1 gives the **75th-percentile** drive, not the average, so we work backwards: 75th percentile = d(1 + 0.674·σ_dist). For a pro, σ_dist = 1.0 × 4° in radians = 0.0698, so d = 297 / 1.047 = **283.6 yd** on average.
+
+**Not from Broadie:** the shape ratio (assumed) and the carry-vs-ball-speed curve (flight.py physics). `SHORT_GAME_RATIO` is stored but not used.
+
+---
+
+## 2. Putting in scoring.py
+
+**Pros.** We use the PGA putting table (`putting_pga` sheet) directly: average putts and one-putt chance at each distance up to 90 ft. Past 90 ft, `avg_putts` keeps rising at the table's last slope instead of going flat. That is the `END_SLOPE` term, because `np.interp` would otherwise freeze at the last value.
+
+**Amateurs: the "stretch" idea.** Broadie (2008) doesn't give amateurs a full putting table. For each group it gives just **two facts**:
+
+| Group | Makes 50% from | Averages 2 putts from |
+|---|---|---|
+| PGA table | 8 ft | 33 ft |
+| Am2 (mid amateur) | 5.1 ft | 19 ft |
+
+The idea in `pro_feet`: a 5.1-ft putt is as hard for a mid amateur as an 8-ft putt is for a pro. So we convert the amateur's distance into a **pro-equivalent distance** and look that up in the PGA table.
+
+The conversion is pro_feet = a × feet^b, and the two facts give two equations:
+- a × 5.1^b = 8
+- a × 19^b = 33
+
+Divide the second by the first: (19/5.1)^b = 33/8, so **b = ln(33/8) / ln(19/5.1) = 1.077** and **a = 8 / 5.1^1.077 ≈ 1.38**.
+
+Example: a mid amateur 20 ft from the hole has a pro-equivalent putt of 1.38 × 20^1.077 ≈ **34.9 ft**, which the PGA table scores at **2.02 putts**. A pro from 20 ft takes 1.87.
+
+| Average putts from | 3 ft | 8 ft | 20 ft | 60 ft |
+|---|---|---|---|---|
+| Pro | 1.05 | 1.50 | 1.87 | 2.21 |
+| Low amateur | 1.16 | 1.65 | 1.95 | 2.32 |
+| Mid amateur | 1.19 | 1.73 | 2.02 | 2.41 |
+| High amateur | 1.34 | 1.87 | 2.23 | 2.66 |
+
+**Where putting is used:**
+1. **A ball lands on the green.** Distance in yards × 3 = feet, then `avg_putts`.
+2. **`short_game`.** After a chip, if the ball is on the green the golfer putts. Otherwise they chip again.
+3. **`one_putt_prob`.** Used only for the sand-save check.
+
+**Limit:** the green is a flat circle, so a putt is scored on distance alone, with no slope or break.
+
+---
+
+## 3. The seeds: both are true, for different jobs
+
+| Step | Seed | Why |
+|---|---|---|
+| **Comparing aims** within one sweep | The **same** seed for every aim | Fairness: every aim faces the same 4000 shots, so a difference between aims comes from the aim. The curve is also smooth. |
+| **Reporting the saving** (results.py) | **Choose** with seed 1, **measure** with seed 2 | Picking the lowest of 61 noisy averages also picks the luckiest one, so the saving would look too big. A fresh seed removes that luck. |
+
+When the saving is measured with seed 2, the flag aim and the best aim still use the **same** seed-2 shots. Common random numbers are used again inside the measurement.
+
+In one line: **the same seed makes comparisons fair; a new seed makes the reported saving honest.** The README now says both.
+
+---
+
+## 4. The tests in detail (59)
+
+Each test is one of these kinds:
+- **H**: a hand-solvable special case
+- **P**: matches a published value
+- **B**: a behaviour the science requires
+- **C**: a code check (two routes that must agree)
+
+### test_flight.py (14): ball flight
+| Test | Kind | Checks |
+|---|---|---|
+| no_air_matches_formula | H | With no air, carry = v²·sin(2θ)/g (within 0.5 yd) |
+| driver_with_air | P | Tour driver carry matches Trackman (within 2 yd) |
+| carry_to_speed | C | The speed found for 150 yd really carries 150 |
+| straight_shot_stays_on_line | H | No tilt and no wind, so no sideways movement |
+| wind_does_nothing_without_air | H | Wind acts only through air |
+| crosswind_pushes_ball_downwind | B | Wind from the left moves the ball right; the reverse wind is the mirror image |
+| headwind_hurts_more_than_tailwind_helps | B | Drag grows with speed² |
+| tilted_spin_axis_curves_the_ball | B | +tilt is a fade, −tilt is the mirror image, and tilt costs a little carry |
+| standard_atmosphere_density | P | 15 °C and 1013.25 hPa give 1.225 kg/m³ |
+| air_thins_when_warm_low_pressure_or_humid | B | Ideal gas law; water vapour is lighter than air |
+| zero_density_is_no_air | H | ρ = 0 gives exactly the no-air flight |
+| thinner_air_carries_further | B | Less drag means longer carry |
+| patent_table5_flights | P | The USGA patent's carry, flight time and landing angle |
+| landings_matches_one_ball_at_a_time | C | Flying many balls at once gives exactly the same result as one at a time |
+
+### test_shots.py (3): shot errors
+| Test | Kind | Checks |
+|---|---|---|
+| every_shape_keeps_broadie_accuracy | P | Every shape still gives Broadie's median miss (within 2%) |
+| shape_comes_out_as_asked | C | Depth/width comes out as the requested ratio (within 5%) |
+| tee_points_match_broadie_tee_data | P | Drives match Table 1's direction spread and 75th-percentile length |
+
+### test_reproduce.py (6): reproducing Broadie's baseline
+| Test | Kind | Checks |
+|---|---|---|
+| fit_by_hand_at_125 | H | σ = 5.733 yd, worked by hand |
+| fitted_scatter_reproduces_broadie_accuracy | C | 85% greens and a 5.4% median miss come back out |
+| r1_matches_broadie_table_9 | P | 1 + strokes after the approach = Broadie's table (within 0.02) |
+| bk_with_no_error_lands_on_target | H | Zero error means every shot lands on the pin |
+| bk_with_equal_spreads_matches_circular_fit | C | Ratio 1 gives the same circle as the hand fit |
+| r1_with_bk_shots_matches_broadie_table_9 | P | The same check as above, with B&K shots |
+
+### test_scoring.py (7): strokes to finish
+| Test | Kind | Checks |
+|---|---|---|
+| on_green_uses_putting_table | H | 10 ft gives 1.614 putts |
+| rough_uses_broadie_table | H | 20 yd in the rough gives 2.59 |
+| water_adds_penalty_and_drop | H | 2.54 + 1 = 3.54, worked by hand |
+| pro_short_game_matches_table_9 | P | The simulated chip-and-putt reproduces Broadie's rough and sand columns (within 0.15) |
+| sand_save_matches_broadie | P | Up-and-down rate (59/25/14/6% vs 50/26/17/7%), which the model never saw |
+| amateur_putting_hits_broadie_facts | C | Each group makes 50% from its 50% distance and averages 2 putts from its 2-putt distance |
+| table_matches_chip_until_on_green_trials | C | Your idea: random trials agree with the table method |
+
+### test_course.py (9): the traced holes
+| Test | Kind | Checks |
+|---|---|---|
+| utm_origin | H | 81° W at the equator gives easting 500,000 m |
+| hole6_centreline_length | P | The OSM length is 186 yd |
+| green_depth_matches_yardage_markers | P | Traced green depth = back − front marker (within 3 yd) |
+| map_green_point_is_on_traced_green | C | Two independent sources agree |
+| tee_walks_back_the_scorecard_distance | C | The traced centreline equals the scorecard length |
+| fairway_band_follows_the_centreline | C | Fairway corners are half a width from the centreline |
+| lies_on_hole6 | H | Pin is green, the bunker is sand, 40 yd left is rough |
+| sand_scores_from_the_sand_column | H | 2.53, not 2.59 |
+| pro_scores_match_broadie_length_formula… | P | A pro scores 2.38 + 0.0041 × length on every par 4/5 (within 0.2) |
+
+### test_optimize.py (18): strategy
+| Test | Kind | Checks |
+|---|---|---|
+| no_water_aims_at_centre | H | A symmetric hole means aim at the pin |
+| aim_moves_away_from_water_as_scatter_grows | B | Wider scatter aims further from water |
+| common_random_numbers_make_neighbouring_aims_precise | B | Using the same seed makes comparisons 4–8× more precise |
+| sideways_misses_aim_further_from_side_water | B | Shape matters |
+| curve_and_crosswind_shift_aim_by_the_drift | B | Aim cancels the drift |
+| worse_bunker_players_aim_further_from_a_bunker | B | Worse sand play aims further from the bunker |
+| pro_approach_values_match_broadie | P | Pro approaches match Broadie's fairway and rough columns (within 0.12) |
+| symmetric_par4_aims_down_the_middle | H | Symmetry on a par 4 |
+| trees_on_one_side_push_the_tee_aim_away | B | Hazards push the aim away |
+| pro_par4_score_matches_broadie_formula | P | A 360-yd hole gives 3.856 |
+| next_shot_from_the_centreline_equals_approach_table | C | Two routes agree exactly |
+| next_shot_from_the_side_lands_around_the_pin | C | The rotation geometry is right |
+| further_from_the_green_is_never_easier | B | Strokes rise with distance; this caught 2 seams between models |
+| steady_fade_moves_the_tee_aim_by_the_curve | B | A known curve moves the aim, not the score |
+| no_tilt_leaves_drives_unchanged | C | Curve = 0 changes nothing |
+| next_shot_with_curve_equals_par3_code | C | The next shot = the par-3 sweep + 1 (to 1e-15) |
+| next_shot_fade_curves_right_of_the_ball_to_pin_line | B | A fade goes right, whichever way the ball faces |
+| curved_shots_finish_where_the_app_puts_the_next_ball | C | The app's ball placement is right |
+
+### test_results.py (2): the round table
+| Test | Kind | Checks |
+|---|---|---|
+| every_hole_and_skill | C | 18 × 4 rows, nothing missing |
+| savings_are_not_luck | B | No hole's saving is below −0.01 (seed 2 keeps it honest) |
+
+---
+
+## Quick quiz (answer in your own words)
+1. Why can't we get an amateur's putting from Broadie with just **one** fact, such as the 50% distance? (Hint: how many unknowns does a·feet^b have?)
+2. If results.py measured the saving with **seed 1** again, would the round total go up or down, and why?
+
+Afterwards, commit the README change with your own message: `git add README.md journal/` → `git commit` → `git push`.
+
+**Student:** 1: there are two unknown variables. so we need two equations
+2: the lucky shots are still lucky. not a fair comparison
+
+**Claude:** **1. Correct.** a·feet^b has two unknowns, a and b, so one fact can't pin them down: many (a, b) pairs make 50% from 5.1 ft. The second fact, the 2-putt distance, picks out exactly one pair.
+
+**2. Right idea.** The one piece missing is the direction: the round total saved would go **up**, which makes it look too good. Here's why:
+- On seed 1, the best aim won partly because seed 1's random shots happened to suit it.
+- If you measure it with seed 1 again, that luck is still there, so the saving is overstated.
+- Seed 2 gives the best aim shots it has never seen. Only its real advantage carries over.
+
+That's why the pro's saving drops to about 0 (0.002 ± 0.006) with fresh shots. For a pro, aiming at the flag is already almost best, and most of the seed-1 "saving" was luck.
+
+On the exam, give both parts: **the direction (too big) and the reason (the best aim was picked for its luck).**
+
+## What's left today (due 11:59 pm)
+1. **Finish reviewing the README** and tell me any sentence you can't explain.
+2. **Commit and push** the README edits with your own message:
+   ```
+   git add README.md journal/
+   git status
+   git commit -m "your message"
+   git push
+   ```
+3. **Video (≤5 min).** Record it, then put the link at line 6 of the README and in the app. I can add the app part once you have the link.
+
+Do you want a 5-minute video script outline next?

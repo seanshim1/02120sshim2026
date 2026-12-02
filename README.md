@@ -31,7 +31,8 @@ strokes, and **how much does aiming straight at the flag cost them?**
   aiming down the middle would cost them 0.3 strokes.
 - **At South Park, strategy is worth almost nothing.** The best aim saves amateurs
   0.06–0.08 strokes per round (about one stroke every 12–16 rounds) and saves a tour pro
-  nothing measurable (0.002 ± 0.006). Almost all of it comes from one hole, the dogleg 10th,
+  nothing measurable (0.002 ± 0.006; mean ± spread over 5 fresh sets of shots, and the app's
+  table shows one of those sets). Almost all of it comes from one hole, the dogleg 10th,
   where amateurs should cut part of the corner (aim 16–22 yd left). The course has no
   water, and its bunkers and trees are mostly at the sides, so aiming at the flag or down
   the middle is close to best everywhere else.
@@ -59,8 +60,11 @@ strokes it leaves, and every aim point is tried. Five steps, one file each:
    (USDA NAIP): greens fitted by eye, bunkers found by sand colour (cart paths told apart by
    shape), trees by darkness, tees placed at the scorecard distance along each hole's
    OpenStreetMap centreline.
-5. **Strategy (`optimize.py`).** Every aim from 30 yd left to 30 yd right is tried with the
+5. **Strategy (`optimize.py`).** Every aim point (30 yd left to 30 yd right for the round table;
+   in the app the range widens to cover any curve or wind) is tried with the
    same random shots (common random numbers, so differences come from the aim, not luck).
+   For the round table, the best aim is chosen with one set of shots (seed 1) and its saving
+   is measured with a fresh set (seed 2), because the lowest of 61 noisy averages is lucky.
    On par 4s and 5s the tee shot is chosen with Broadie & Ko's one-shot lookahead: each
    landing spot is worth the expected strokes of the next shot from there, aimed at the
    flag, laying up if the green is out of reach.
@@ -68,7 +72,7 @@ strokes it leaves, and every aim point is tried. Five steps, one file each:
 ## How we know it's right
 
 Every part was checked against something it was not tuned to. All of these are automated
-tests in `tests/` (54 tests).
+tests in `tests/` (59 tests).
 
 | Check | Expected | Model |
 |---|---|---|
@@ -85,6 +89,8 @@ tests in `tests/` (54 tests).
 | Symmetric hole, no hazards | best aim at the centre | within the 2-yd noise |
 | Water on one side | aim moves away as scatter grows | yes (monotonic) |
 | Crosswind or fade on a symmetric hole | aim moves by the drift | within 2 yd |
+| Steady fade off the tee, symmetric par 4 | aim moves by the curve, same best score | equal to 0.0001 strokes |
+| Next shot from a ball 90 yd off-line vs the same shot on the 150-yd test hole (with fade, draw or none) | identical (+1 stroke) | equal to 1e-15 |
 | Expected strokes vs distance | never easier further away | yes (caught two bugs) |
 
 ## Assumptions and limits
@@ -109,12 +115,15 @@ tests in `tests/` (54 tests).
   `flight.py`'s curve for the tour driver at the golfer's carry. So the golfer aims the other
   way by the curve (a mid amateur's 25° slice: 29 yd off the tee) and scores about the same;
   a real slice also loses distance, which is not modelled.
+- **Every hole is flat.** South Park has 66 m of elevation change (USGS 1 m map), and uphill or
+  downhill shots play shorter or longer; that is probably a bigger distance effect than the
+  air density, and it is not modelled.
 - The pin is in the middle of each green; oval greens are replaced by a circle of the same
   area. A few wide cart-path sections may show up as bunkers.
 - **Open question:** with the green size fitted to pros, simulated amateur greens-hit rates
   are 5–10 points below Broadie's (63 / 46 / 25%), whatever the miss shape.
 
-**Future work:** a course with water (water as polygons), topped and out-of-bounds drives,
+**Future work:** elevation from the USGS map, a course with water (water as polygons), topped and out-of-bounds drives,
 miss shapes measured from data, wind on tee shots.
 
 ## Using the app
